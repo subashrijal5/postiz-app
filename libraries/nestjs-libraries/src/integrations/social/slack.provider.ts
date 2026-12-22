@@ -100,9 +100,7 @@ export class SlackProvider extends SocialAbstract implements SocialProvider {
             process?.env?.FRONTEND_URL?.indexOf('https') === -1
               ? 'https://redirectmeto.com/'
               : ''
-          }${process?.env?.FRONTEND_URL}/integrations/social/slack${
-            params.refresh ? `?refresh=${params.refresh}` : ''
-          }`,
+          }${process?.env?.FRONTEND_URL}/integrations/social/slack`,
         }),
       })
     ).json();

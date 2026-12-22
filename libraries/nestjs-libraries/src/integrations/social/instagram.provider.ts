@@ -523,9 +523,7 @@ export class InstagramProvider
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
           `?client_id=${process.env.FACEBOOK_APP_ID}` +
           `&redirect_uri=${encodeURIComponent(
-            `${process.env.FRONTEND_URL}/integrations/social/instagram${
-              params.refresh ? `?refresh=${params.refresh}` : ''
-            }`
+            `${process.env.FRONTEND_URL}/integrations/social/instagram`
           )}` +
           `&client_secret=${process.env.FACEBOOK_APP_SECRET}` +
           `&code=${params.code}`
@@ -1041,7 +1039,8 @@ export class InstagramProvider
     integration: Integration
   ): Promise<PendingCheckResponse> {
     const [accessToken, userToken] = token.split('___');
-    const checkToken = userToken || accessToken;
+    // The page token does not expire, the user token does after ~60 days
+    const checkToken = accessToken;
 
     // the carousel container was already created: wait for it
     if (pendingData.carouselId) {
@@ -1110,7 +1109,8 @@ export class InstagramProvider
     integration: Integration
   ): Promise<PendingCheckResponse> {
     const [accessToken, userToken] = token.split('___');
-    const checkToken = userToken || accessToken;
+    // The page token does not expire, the user token does after ~60 days
+    const checkToken = accessToken;
     const igId = integration.internalId;
 
     if (pendingData.postType === 'stories') {
@@ -1365,7 +1365,7 @@ export class InstagramProvider
     const { permalink } = await (
       await this.fetch(
         `https://${type}/${META_GRAPH_API_VERSION}/${postId}?fields=permalink&access_token=${
-          userToken || accessToken
+          accessToken
         }`
       )
     ).json();

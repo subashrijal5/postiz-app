@@ -132,9 +132,7 @@ export class WhopProvider extends SocialAbstract implements SocialProvider {
     codeVerifier: string;
     refresh?: string;
   }) {
-    const redirectUri = `${process.env.FRONTEND_URL}/integrations/social/whop${
-      params.refresh ? `?refresh=${params.refresh}` : ''
-    }`;
+    const redirectUri = `${process.env.FRONTEND_URL}/integrations/social/whop`;
 
     const tokenResponse = await (
       await fetch('https://api.whop.com/oauth/token', {
