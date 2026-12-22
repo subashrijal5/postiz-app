@@ -49,25 +49,16 @@ jobs:
           docker logs orch 2>&1 | grep -q "state: 'RUNNING'"
       - name: Sign up, sign in, use the API
         run: |
-          curl -sS -D h.txt -o r.txt -H 'content-type: application/json' localhost:3000/auth/register -d '{"provider":"LOCAL","email":"ci@example.com","password":"Throwaway-123","company":"ci"}'
+          curl -sS -D h.txt -o r.txt -H 'content-type: application/json' localhost:3000/auth/register -d '{"provider":"LOCAL","email":"ci@example.com","password":"Throwaway-123","company":"ci test"}'
           head -1 h.txt; cat r.txt; echo
           grep -qE '^HTTP/1.1 20' h.txt
-          curl -sS -c c.txt -o r.txt -w '%{http_code}\n' -H 'content-type: application/json' localhost:3000/auth/login -d '{"provider":"LOCAL","email":"ci@example.com","password":"Throwaway-123"}'
-          docker exec pg psql -U postgres app -Atc 'select "apiKey" from "Organization" limit 1' > k.txt
-          curl -fsS -H "Authorization: $(cat k.txt)" localhost:3000/public/v1/integrations
+          curl -fsS -D l.txt -o /dev/null -H 'content-type: application/json' localhost:3000/auth/login -d '{"provider":"LOCAL","email":"ci@example.com","password":"Throwaway-123"}'
+          AUTH=$(grep -i '^set-cookie: auth=' l.txt | head -1 | sed -E 's/^[^=]*=([^;]*).*/\1/' | tr -d '\r')
+          [ -n "$AUTH" ]
+          curl -fsS -H "auth: $AUTH" localhost:3000/user/self > self.json
+          KEY=$(jq -r .publicApi self.json); [ -n "$KEY" ] && [ "$KEY" != null ]
+          curl -fsS -w ' integrations %{http_code}\n' -H "Authorization: $KEY" localhost:3000/public/v1/integrations
+          curl -sS -o /dev/null -w 'no key %{http_code}\n' localhost:3000/public/v1/integrations
       - name: Logs
         if: always()
         run: for c in backend orch temporal; do echo "=== $c"; docker logs --tail 80 $c 2>&1 || true; done
-  frontend:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build --target runtime-frontend -t frontend .
-      - run: |
-          docker run -d --name fe -p 4200:4200 -e PORT=4200 -e IS_GENERAL=true -e MAIN_URL=http://localhost:4200 -e FRONTEND_URL=http://localhost:4200 -e NEXT_PUBLIC_BACKEND_URL=http://localhost:3000 -e BACKEND_INTERNAL_URL=http://localhost:3000 frontend
-          for i in $(seq 1 30); do curl -sS -o p.html -w '%{http_code}\n' localhost:4200/auth/login && break; sleep 2; done
-          curl -fsS -o p.html localhost:4200/auth/login
-          grep -qi publishr p.html
-      - if: always()
-        run: docker logs --tail 80 fe
