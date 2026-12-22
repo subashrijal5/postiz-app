@@ -11,7 +11,7 @@ export const getOpenAIModel = (fallback: string): string =>
   process.env.OPENAI_MODEL || fallback;
 
 export const getOpenAIImageModel = (): string =>
-  process.env.OPENAI_IMAGE_MODEL || 'chatgpt-image-latest';
+  process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.6-sunburst';
 
 export const openAIClientOptions = () => ({
   apiKey: getOpenAIApiKey(),

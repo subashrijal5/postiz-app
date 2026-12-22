@@ -1,12 +1,16 @@
 import {
+  AnalyticsBreakdown,
   AnalyticsData,
   AuthTokenDetails,
+  AutomationComment,
+  AutomationEvent,
+  AutomationWebhookRequest,
   PendingCheckResponse,
   PostDetails,
   PostResponse,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import dayjs from 'dayjs';
 import {
   BadBody,
@@ -21,15 +25,57 @@ import { DribbbleDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-sett
 import { Integration } from '@prisma/client';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { timer } from '@gitroom/helpers/utils/timer';
+import { createHmac, timingSafeEqual } from 'crypto';
+import {
+  AutomationAction,
+  requestedScopes,
+} from '@gitroom/nestjs-libraries/integrations/automation.decorator';
+import { automationWebhooksEnabled } from '@gitroom/helpers/utils/automations.enabled';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
+import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
+
+export const META_GRAPH_API_VERSION = 'v25.0';
+
+// Graph's reaction keys, in the order and with the names Facebook shows them
+const reactionNames = {
+  like: 'Like',
+  love: 'Love',
+  haha: 'Haha',
+  wow: 'Wow',
+  sorry: 'Sad',
+  anger: 'Angry',
+};
+
+// Graph's post_clicks_by_type keys, in a fixed order
+const clickNames = {
+  'link clicks': 'Link clicks',
+  'photo view': 'Photo views',
+  'video play': 'Video plays',
+  'other clicks': 'Other clicks',
+};
+
+// Editing the AI self-disclosure of a Page post only exists from v27.0
+const META_AI_DISCLOSURE_API_VERSION = 'v27.0';
+const AI_DISCLOSURE_TIMEOUT = 30_000;
+// Below the 8 minutes the blocking post() of the old workflows waits
+const AI_VIDEO_WAIT = 7 * 60 * 1000;
 
 @Rules(
-  "Facebook posts can be text only, or include photos or a video. If it's a story, it must have at least one attachment (photo or video), and each media is published as a separate story."
+  [
+    "Facebook posts can be text only, or include photos or a video. If it's a story, it must have at least one attachment (photo or video), and each media is published as a separate story. Video posts (not stories) can carry an optional title.",
+    'If the content of the post (text or pictures) was made with AI, ask the user if they want to mark it as AI, and set made_with_ai to true only when they say yes.',
+    'made_with_ai applies to every post type and to stories.',
+  ].join(' ')
 )
 export class FacebookProvider extends SocialAbstract implements SocialProvider {
   identifier = 'facebook';
   name = 'Facebook Page';
   isBetweenSteps = true;
+  multiAdd = true;
+  pageRequiredToPost = true;
+  noRefreshBeforeCall = true;
+  // Page insights keep two years and allow 90 days per since/until request
+  analyticsPreviousPeriod = true;
   scopes = [
     'pages_show_list',
     'business_management',
@@ -38,6 +84,8 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     'pages_read_engagement',
     'read_insights',
   ];
+  // automations: page webhooks and private replies to comments
+  optionalScopes = ['pages_manage_metadata', 'pages_messaging'];
   override maxConcurrentJob = 500; // Facebook has reasonable rate limits
   editor = 'normal' as const;
   maxLength() {
@@ -62,7 +110,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     status: number
   ):
     | {
-        type: 'refresh-token' | 'bad-body';
+        type: 'refresh-token' | 'bad-body' | 'retry';
         value: string;
       }
     | undefined {
@@ -81,6 +129,28 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       };
     }
 
+    // The token is valid but belongs to the user, not to the page - the page
+    // was never granted to the app, so only reconnecting can fix it
+    if (
+      body.indexOf(
+        'Unpublished posts must be posted to a page as the page itself'
+      ) > -1
+    ) {
+      return {
+        type: 'refresh-token' as const,
+        value:
+          'Postiz is not authorized to publish as this page, please reconnect the channel',
+      };
+    }
+
+    if (body.indexOf('(#200)') > -1) {
+      return {
+        type: 'bad-body' as const,
+        value:
+          'Facebook rejected the post due to missing permissions. Make sure your Facebook account has full content access to the Page, then reconnect the channel.',
+      };
+    }
+
     if (body.indexOf('1366046') > -1) {
       return {
         type: 'bad-body' as const,
@@ -88,9 +158,11 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       };
     }
 
+    // code 368 "Temporarily blocked for policies violations" (subcode
+    // 1390008): Meta documents it as temporary, "wait and retry the operation"
     if (body.indexOf('1390008') > -1) {
       return {
-        type: 'bad-body' as const,
+        type: 'retry' as const,
         value: 'You are posting too fast, please slow down',
       };
     }
@@ -115,7 +187,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       return {
         type: 'bad-body' as const,
         value: 'Invalid file',
-      }
+      };
     }
 
     if (body.indexOf('1404102') > -1) {
@@ -205,6 +277,43 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         value: 'Facebook return: No permission to publish the video',
       };
     }
+    if (/"error_subcode":459\b/.test(body)) {
+      return {
+        type: 'bad-body' as const,
+        value:
+          'Facebook is asking you to resolve a security check. Log in at facebook.com, complete it, then try again',
+      };
+    }
+    if (/"error_subcode":492\b/.test(body)) {
+      return {
+        type: 'bad-body' as const,
+        value:
+          'Your Facebook user no longer has a role on this Page. Ask a Page admin to grant you a role, then reconnect the channel',
+      };
+    }
+    if (body.indexOf('must be granted before impersonating') > -1) {
+      return {
+        type: 'refresh-token' as const,
+        value:
+          'Facebook Page permissions are missing, please reconnect the channel and allow all permissions',
+      };
+    }
+    if (
+      /"error_subcode":33\b/.test(body) &&
+      body.indexOf('does not exist') > -1
+    ) {
+      return {
+        type: 'bad-body' as const,
+        value:
+          'The Facebook Page or post this was targeting no longer exists, please reconnect the channel and schedule again',
+      };
+    }
+    if (body.indexOf('Sorry, something went wrong') > -1) {
+      return {
+        type: 'retry' as const,
+        value: 'Facebook is temporarily unavailable, please try again later',
+      };
+    }
     if (body.indexOf('490') > -1) {
       return {
         type: 'refresh-token' as const,
@@ -236,17 +345,20 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   }
 
   async generateAuthUrl() {
-    const state = makeId(6);
+    const state = makeSecureId(6);
     return {
       url:
-        'https://www.facebook.com/v20.0/dialog/oauth' +
+        `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth` +
         `?client_id=${process.env.FACEBOOK_APP_ID}` +
         `&redirect_uri=${encodeURIComponent(
           `${process.env.FRONTEND_URL}/integrations/social/facebook`
         )}` +
         `&state=${state}` +
-        `&scope=${this.scopes.join(',')}`,
-      codeVerifier: makeId(10),
+        `&scope=${requestedScopes(this).join(',')}` +
+        // a permission declined once is only asked again with rerequest, a
+        // reconnect must be able to grant the optional ones
+        `&auth_type=rerequest`,
+      codeVerifier: makeSecureId(10),
       state,
     };
   }
@@ -276,7 +388,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   }) {
     const getAccessToken = await (
       await fetch(
-        'https://graph.facebook.com/v20.0/oauth/access_token' +
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
           `?client_id=${process.env.FACEBOOK_APP_ID}` +
           `&redirect_uri=${encodeURIComponent(
             `${process.env.FRONTEND_URL}/integrations/social/facebook${
@@ -290,7 +402,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
     const { access_token } = await (
       await fetch(
-        'https://graph.facebook.com/v20.0/oauth/access_token' +
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
           '?grant_type=fb_exchange_token' +
           `&client_id=${process.env.FACEBOOK_APP_ID}` +
           `&client_secret=${process.env.FACEBOOK_APP_SECRET}` +
@@ -300,7 +412,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
     const { data } = await (
       await fetch(
-        `https://graph.facebook.com/v20.0/me/permissions?access_token=${access_token}`
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/permissions?access_token=${access_token}`
       )
     ).json();
 
@@ -311,7 +423,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
     const { id, name, picture } = await (
       await fetch(
-        `https://graph.facebook.com/v20.0/me?fields=id,name,picture&access_token=${access_token}`
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me?fields=id,name,picture&access_token=${access_token}`
       )
     ).json();
 
@@ -323,9 +435,11 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       expiresIn: dayjs().add(59, 'days').unix() - dayjs().unix(),
       picture: picture?.data?.url || '',
       username: '',
+      scopes: permissions,
     };
   }
 
+  @DashboardFunction()
   async pages(accessToken: string) {
     const seenIds = new Set<string>();
     const allPages: any[] = [];
@@ -348,7 +462,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
     // Fetch pages the user explicitly shared during the OAuth dialog
     await fetchPaginated(
-      `https://graph.facebook.com/v20.0/me/accounts?fields=id,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
+      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
     );
 
     // Also fetch pages via Business Manager API to discover pages
@@ -356,7 +470,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     try {
       let bizUrl:
         | string
-        | undefined = `https://graph.facebook.com/v20.0/me/businesses?access_token=${accessToken}`;
+        | undefined = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/businesses?access_token=${accessToken}`;
 
       while (bizUrl) {
         const bizResponse = await (await fetch(bizUrl)).json();
@@ -364,7 +478,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
           for (const business of bizResponse.data) {
             try {
               await fetchPaginated(
-                `https://graph.facebook.com/v20.0/${business.id}/owned_pages?fields=id,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
+                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/owned_pages?fields=id,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
               );
             } catch {
               // Continue with other businesses
@@ -372,7 +486,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
             try {
               await fetchPaginated(
-                `https://graph.facebook.com/v20.0/${business.id}/client_pages?fields=id,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
+                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/client_pages?fields=id,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
               );
             } catch {
               // Continue with other businesses
@@ -385,12 +499,18 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       // Business Manager API not available for all users
     }
 
-    return allPages;
+    // Pages listed without an access_token were never granted to the app in
+    // the Facebook dialog, so no page token can be issued for them
+    return allPages.map((p: any) => ({
+      ...p,
+      disabledReason: !p.access_token ? 'not_granted' : undefined,
+    }));
   }
 
   async fetchPageInformation(accessToken: string, data: { page: string }) {
     const pageId = data.page;
     const fields = 'id,username,name,access_token,picture.type(large)';
+    let foundWithoutToken = false;
 
     const searchPaginated = async (startUrl: string) => {
       let url: string | undefined = startUrl;
@@ -400,7 +520,11 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
           const page = response.data.find(
             (p: any) => String(p.id) === String(pageId)
           );
-          if (page) {
+          // A page listed through a business the user has no role on comes
+          // back without a page token, keep looking for a listing that has one
+          if (page && !page.access_token) {
+            foundWithoutToken = true;
+          } else if (page) {
             return {
               id: page.id,
               name: page.name,
@@ -417,7 +541,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
     // 1. Check /me/accounts
     const fromAccounts = await searchPaginated(
-      `https://graph.facebook.com/v20.0/me/accounts?fields=${fields}&limit=100&access_token=${accessToken}`
+      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=${fields}&limit=100&access_token=${accessToken}`
     );
     if (fromAccounts) return fromAccounts;
 
@@ -425,7 +549,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     try {
       let bizUrl:
         | string
-        | undefined = `https://graph.facebook.com/v20.0/me/businesses?access_token=${accessToken}`;
+        | undefined = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/businesses?access_token=${accessToken}`;
 
       while (bizUrl) {
         const bizResponse = await (await fetch(bizUrl)).json();
@@ -433,7 +557,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
           for (const business of bizResponse.data) {
             try {
               const fromOwned = await searchPaginated(
-                `https://graph.facebook.com/v20.0/${business.id}/owned_pages?fields=${fields}&limit=100&access_token=${accessToken}`
+                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/owned_pages?fields=${fields}&limit=100&access_token=${accessToken}`
               );
               if (fromOwned) return fromOwned;
             } catch {
@@ -442,7 +566,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
             try {
               const fromClient = await searchPaginated(
-                `https://graph.facebook.com/v20.0/${business.id}/client_pages?fields=${fields}&limit=100&access_token=${accessToken}`
+                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/client_pages?fields=${fields}&limit=100&access_token=${accessToken}`
               );
               if (fromClient) return fromClient;
             } catch {
@@ -456,6 +580,12 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       // Business Manager API not available for all users
     }
 
+    if (foundWithoutToken) {
+      throw new Error(
+        'Your Facebook user has no permission to manage this page. Ask a page admin for full content access, then reconnect the channel'
+      );
+    }
+
     throw new Error('Page not found in your accounts');
   }
 
@@ -464,7 +594,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   private async fbVideoStatus(videoId: string, accessToken: string) {
     const { status } = await (
       await this.fetch(
-        `https://graph.facebook.com/v20.0/${videoId}?fields=status&access_token=${accessToken}`,
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${videoId}?fields=status&access_token=${accessToken}`,
         undefined,
         '',
         0,
@@ -504,7 +634,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         if (hasExtension(media.path, 'mp4')) {
           const { video_id, upload_url } = await (
             await this.fetch(
-              `https://graph.facebook.com/v20.0/${id}/video_stories?upload_phase=start&access_token=${accessToken}`,
+              `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${id}/video_stories?upload_phase=start&access_token=${accessToken}`,
               {
                 method: 'POST',
               },
@@ -528,7 +658,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         } else {
           const { id: photoId } = await (
             await this.fetch(
-              `https://graph.facebook.com/v20.0/${id}/photos?access_token=${accessToken}`,
+              `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${id}/photos?access_token=${accessToken}`,
               {
                 method: 'POST',
                 headers: {
@@ -558,6 +688,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
             items,
             publishedCount: 0,
             lastPostId: '',
+            madeWithAi: this.assetBoolean(firstPost?.settings?.made_with_ai),
           },
         },
       ];
@@ -569,15 +700,22 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   override async checkPostStatus(
     accessToken: string,
     pendingData: {
-      postType: 'story';
+      postType: 'story' | 'video';
       items: { kind: 'video' | 'photo'; mediaId: string }[];
       publishedCount: number;
       lastPostId: string;
+      madeWithAi?: boolean;
+      videoId?: string;
+      started?: number;
       attempting?: number | null;
       confirmed?: boolean;
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
+    if (pendingData.postType === 'video') {
+      return this.checkAiVideoStatus(accessToken, pendingData);
+    }
+
     // A confirmed publish attempt died without reporting its result: Facebook
     // has no API to ask whether a story was published, so never publish that
     // item again - stop with an explicit warning instead.
@@ -617,15 +755,32 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   override async finalizePost(
     accessToken: string,
     pendingData: {
-      postType: 'story';
+      postType: 'story' | 'video';
       items: { kind: 'video' | 'photo'; mediaId: string }[];
       publishedCount: number;
       lastPostId: string;
+      madeWithAi?: boolean;
+      videoId?: string;
+      started?: number;
       attempting?: number | null;
       confirmed?: boolean;
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
+    if (pendingData.postType === 'video') {
+      await this.markVideoAsAiGenerated(
+        integration.internalId,
+        pendingData.videoId,
+        accessToken
+      );
+
+      return {
+        status: 'completed',
+        postId: pendingData.videoId,
+        releaseURL: 'https://www.facebook.com/reel/' + pendingData.videoId,
+      };
+    }
+
     // Publish exactly one story per call, with an arm -> confirm -> publish
     // handshake: the publish only runs after checkPostStatus witnessed the
     // intent, so a run that dies mid-publish is detectable and the item is
@@ -646,8 +801,12 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     const { post_id: storyPostId } = await (
       await this.fetch(
         item.kind === 'video'
-          ? `https://graph.facebook.com/v20.0/${integration.internalId}/video_stories?upload_phase=finish&video_id=${item.mediaId}&access_token=${accessToken}`
-          : `https://graph.facebook.com/v20.0/${integration.internalId}/photo_stories?photo_id=${item.mediaId}&access_token=${accessToken}`,
+          ? `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${integration.internalId}/video_stories?upload_phase=finish&video_id=${item.mediaId}${
+              pendingData.madeWithAi ? '&is_ai_generated=true' : ''
+            }&access_token=${accessToken}`
+          : `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${integration.internalId}/photo_stories?photo_id=${item.mediaId}${
+              pendingData.madeWithAi ? '&is_ai_generated=true' : ''
+            }&access_token=${accessToken}`,
         {
           method: 'POST',
         },
@@ -748,6 +907,117 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
+  // The feed publish call has no AI parameter: Facebook only takes the AI
+  // self-disclosure as an edit of the published post. The post is live at this
+  // point, so never fail (and risk re-publishing) it over the label - a call
+  // that stalls would do the same through the activity timeout, hence the
+  // deadline.
+  private async markAsAiGenerated(postId: string, accessToken: string) {
+    try {
+      await this.fetch(
+        `https://graph.facebook.com/${META_AI_DISCLOSURE_API_VERSION}/${postId}?access_token=${accessToken}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            is_ai_generated: true,
+          }),
+          signal: AbortSignal.timeout(AI_DISCLOSURE_TIMEOUT),
+        },
+        'mark as AI generated'
+      );
+    } catch (err) {
+      console.warn('Facebook did not add the AI generated label to the post', {
+        postId,
+        facebook: (err as any)?.details?.[0]?.json,
+        message: (err as any)?.message,
+      });
+    }
+  }
+
+  // The video is live (or about to be) at this point, so this never fails or
+  // leaves the post unconfirmed: without a verdict in time it completes
+  // without the label.
+  private async checkAiVideoStatus(
+    accessToken: string,
+    pendingData: { videoId?: string; started?: number }
+  ): Promise<PendingCheckResponse> {
+    const completed = {
+      status: 'completed' as const,
+      postId: pendingData.videoId,
+      releaseURL: 'https://www.facebook.com/reel/' + pendingData.videoId,
+    };
+
+    try {
+      const { status } = await (
+        await this.fetch(
+          `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${pendingData.videoId}?fields=status&access_token=${accessToken}`,
+          {
+            signal: AbortSignal.timeout(AI_DISCLOSURE_TIMEOUT),
+          },
+          '',
+          0,
+          true
+        )
+      ).json();
+
+      if (status?.video_status === 'ready') {
+        return { status: 'ready', pendingData };
+      }
+
+      if (status?.video_status === 'error') {
+        return completed;
+      }
+    } catch (err) {
+      // a failed check is tried again on the next one
+    }
+
+    if (Date.now() - pendingData.started > AI_VIDEO_WAIT) {
+      console.warn('Facebook did not add the AI generated label to the post', {
+        postId: pendingData.videoId,
+        message: 'The video was not ready in time',
+      });
+      return completed;
+    }
+
+    return { status: 'pending', pendingData };
+  }
+
+  // Facebook only shows the label on a video when the edit goes to its Page
+  // post, an edit of the video id is accepted and does nothing. The edit is
+  // refused until the video finished processing.
+  private async markVideoAsAiGenerated(
+    id: string,
+    videoId: string,
+    accessToken: string
+  ) {
+    try {
+      const { post_id } = await (
+        await this.fetch(
+          `https://graph.facebook.com/${META_AI_DISCLOSURE_API_VERSION}/${videoId}?fields=post_id&access_token=${accessToken}`,
+          {
+            signal: AbortSignal.timeout(AI_DISCLOSURE_TIMEOUT),
+          },
+          'read video post id'
+        )
+      ).json();
+
+      if (!post_id) {
+        throw new Error('Facebook returned no post id for the video');
+      }
+
+      await this.markAsAiGenerated(`${id}_${post_id}`, accessToken);
+    } catch (err) {
+      console.warn('Facebook did not add the AI generated label to the post', {
+        postId: videoId,
+        facebook: (err as any)?.details?.[0]?.json,
+        message: (err as any)?.message,
+      });
+    }
+  }
+
   private async postNonStory(
     id: string,
     accessToken: string,
@@ -764,7 +1034,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         ...all
       } = await (
         await this.fetch(
-          `https://graph.facebook.com/v20.0/${id}/videos?access_token=${accessToken}&fields=id,permalink_url`,
+          `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${id}/videos?access_token=${accessToken}&fields=id,permalink_url`,
           {
             method: 'POST',
             headers: {
@@ -773,6 +1043,9 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
             body: JSON.stringify({
               file_url: firstPost?.media?.[0]?.path!,
               description: firstPost.message,
+              ...(firstPost?.settings?.title
+                ? { title: firstPost.settings.title }
+                : {}),
               published: true,
             }),
           },
@@ -782,6 +1055,22 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
       finalUrl = 'https://www.facebook.com/reel/' + videoId;
       finalId = videoId;
+
+      if (this.assetBoolean(firstPost?.settings?.made_with_ai)) {
+        return [
+          {
+            id: firstPost.id,
+            postId: '',
+            releaseURL: '',
+            status: 'pending',
+            pendingData: {
+              postType: 'video',
+              videoId,
+              started: Date.now(),
+            },
+          },
+        ];
+      }
     } else {
       const uploadPhotos = !firstPost?.media?.length
         ? []
@@ -789,7 +1078,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
             firstPost.media.map(async (media) => {
               const { id: photoId } = await (
                 await this.fetch(
-                  `https://graph.facebook.com/v20.0/${id}/photos?access_token=${accessToken}`,
+                  `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${id}/photos?access_token=${accessToken}`,
                   {
                     method: 'POST',
                     headers: {
@@ -821,7 +1110,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       const publishFeed = async (withPreset: boolean) =>
         (
           await this.fetch(
-            `https://graph.facebook.com/v20.0/${id}/feed?access_token=${accessToken}&fields=id,permalink_url`,
+            `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${id}/feed?access_token=${accessToken}&fields=id,permalink_url`,
             {
               method: 'POST',
               headers: {
@@ -895,6 +1184,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
       finalUrl = permalink_url;
       finalId = postId;
+
+      if (this.assetBoolean(firstPost?.settings?.made_with_ai)) {
+        await this.markAsAiGenerated(postId, accessToken);
+      }
     }
 
     return [
@@ -920,7 +1213,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
     const data = await (
       await this.fetch(
-        `https://graph.facebook.com/v20.0/${replyToId}/comments?access_token=${accessToken}&fields=id,permalink_url`,
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${replyToId}/comments?access_token=${accessToken}&fields=id,permalink_url`,
         {
           method: 'POST',
           headers: {
@@ -947,13 +1240,21 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     ];
   }
 
+  analyticsDays() {
+    return [7, 30, 90];
+  }
+
   async analytics(
     id: string,
     accessToken: string,
-    date: number
+    date: number,
+    offset = 0
   ): Promise<AnalyticsData[]> {
-    const until = dayjs().endOf('day').unix();
-    const since = dayjs().subtract(date, 'day').unix();
+    // offset moves the window back, its length stays `date` days
+    // an earlier window ends the day before the current one starts
+    const end = dayjs().subtract(offset ? offset + 1 : 0, 'day');
+    const until = end.endOf('day').unix();
+    const since = end.subtract(date, 'day').unix();
 
     // Reach/impression metrics (page_impressions_unique, page_posts_impressions_unique,
     // page_video_views) were deprecated by Meta on 2026-06-15 and now return an
@@ -961,11 +1262,17 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     // require Graph API v23.0+:
     //   - page_total_media_view_unique: total unique views on the page's media (reach)
     //   - page_media_view: total media views, broken down between paid and organic
-    const { data } = await (
+    const { data, error } = await (
       await fetch(
-        `https://graph.facebook.com/v23.0/${id}/insights?metric=page_total_media_view_unique,page_media_view,page_post_engagements,page_daily_follows&access_token=${accessToken}&period=day&since=${since}&until=${until}`
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${id}/insights?metric=page_total_media_view_unique,page_media_view,page_post_engagements,page_daily_follows&access_token=${accessToken}&period=day&since=${since}&until=${until}`
       )
     ).json();
+
+    // Throw so checkAnalytics doesn't cache the empty result for an hour.
+    if (error) {
+      console.warn('Facebook page insights returned an error:', { id, error });
+      throw new Error(error.message);
+    }
 
     // page_media_view returns paid/organic breakdowns as an object; sum them to
     // keep the single-total UI working.
@@ -990,6 +1297,9 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
             ? 'Page followers'
             : 'Media views',
         percentageChange: 5,
+        // daily unique viewers double count when days are added
+        aggregation:
+          d.name === 'page_total_media_view_unique' ? 'average' : 'sum',
         data: d?.values?.map((v: any) => ({
           total: sumValue(v.value),
           date: dayjs(v.end_time).format('YYYY-MM-DD'),
@@ -1006,6 +1316,19 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   ): Promise<AnalyticsData[]> {
     const today = dayjs().format('YYYY-MM-DD');
 
+    // The stored id (releaseId) shape depends on the post type set in post():
+    //   - feed post  -> `{pageid}_{postid}` (contains `_`), has an `insights` edge
+    //   - reel/video -> bare numeric video id, NO `insights` edge (only `video_insights`)
+    //   - story      -> bare story id, no usable insights via this path
+    // There is no separate stored type, so id shape is the discriminator. Calling
+    // `/{videoId}/insights` on a video/story node returns
+    // `(#100) Tried accessing nonexisting field (insights)`, which is what surfaced
+    // in prod as "Error fetching Facebook post analytics: ApplicationFailure". Route
+    // bare ids to the video-only edge instead.
+    if (!postId.includes('_')) {
+      return this.videoPostAnalytics(accessToken, postId, today);
+    }
+
     try {
       // Fetch post insights from Facebook Graph API.
       // post_impressions_unique was deprecated by Meta on 2026-06-15; it is replaced
@@ -1013,7 +1336,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       // Graph API v23.0+. Engagement metrics below are unaffected.
       const { data } = await (
         await fetch(
-          `https://graph.facebook.com/v23.0/${postId}/insights?metric=post_total_media_view_unique,post_reactions_by_type_total,post_clicks,post_clicks_by_type&access_token=${accessToken}`
+          `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${postId}/insights?metric=post_total_media_view_unique,post_reactions_by_type_total,post_clicks,post_clicks_by_type&access_token=${accessToken}`
         )
       ).json();
 
@@ -1029,6 +1352,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
         let label = '';
         let total = '';
+        let breakdowns: AnalyticsBreakdown[] = [];
 
         switch (metric.name) {
           case 'post_total_media_view_unique':
@@ -1047,6 +1371,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
               ).reduce((sum: number, v: number) => sum + v, 0);
               label = 'Clicks by Type';
               total = String(totalClicks);
+              breakdowns = this.toBreakdown('Click type', value, clickNames);
             }
             break;
           case 'post_reactions_by_type_total':
@@ -1057,6 +1382,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
               ).reduce((sum: number, v: number) => sum + v, 0);
               label = 'Reactions';
               total = String(totalReactions);
+              breakdowns = this.toBreakdown('Reaction', value, reactionNames);
             }
             break;
         }
@@ -1065,6 +1391,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
           result.push({
             label,
             percentageChange: 0,
+            ...(breakdowns.length ? { breakdowns } : {}),
             data: [{ total, date: today }],
           });
         }
@@ -1075,5 +1402,458 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       console.error('Error fetching Facebook post analytics:', err);
       return [];
     }
+  }
+
+  // Video/reel posts store a bare video id whose node has no `insights` edge; their
+  // analytics live on the `/{videoId}/video_insights` edge instead. Story posts also
+  // store a bare id but have no usable insights here — the video_insights call comes
+  // back with an `error` (or empty data), which we swallow to an empty result so a
+  // single story/video can't break the statistics page.
+  private async videoPostAnalytics(
+    accessToken: string,
+    videoId: string,
+    today: string
+  ): Promise<AnalyticsData[]> {
+    try {
+      // Metric names verified against the Graph API v23.0 video_insights docs:
+      //   - total_video_views: 3s+ (or full, if shorter) plays
+      //   - total_video_reactions_by_type_total: reactions object, keyed by type
+      // total_video_impressions is no longer accepted (Graph answers
+      // "The value must be a valid insights metric", which fails the whole
+      // request), so it is not requested.
+      // Reels never return the total_video_* metrics (the edge answers with an
+      // empty data array), only the reels ones, so both sets are requested at
+      // once and Graph simply omits the metrics that don't apply:
+      //   - fb_reels_total_plays: plays including replays
+      //   - post_video_likes_by_reaction_type: reactions object, keyed by type
+      //   - post_video_social_actions: comments/shares object, keyed by type
+      // Use plain fetch (not this.fetch) so a `(#100) nonexisting field` / story
+      // response doesn't throw an ApplicationFailure — we want a quiet `[]` instead.
+      const { data, error } = await (
+        await fetch(
+          `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${videoId}/video_insights?metric=total_video_views,total_video_reactions_by_type_total,fb_reels_total_plays,post_video_likes_by_reaction_type,post_video_social_actions&access_token=${accessToken}`
+        )
+      ).json();
+
+      // Stories (and videos without this edge) come back with an error / no data —
+      // return an empty result quietly rather than logging a scary error. But a
+      // `nonexisting field (video_insights)` is the only "expected" error here; any
+      // other error (bad metric name, token, permissions) means the fix is silently
+      // returning empty when it shouldn't be, so surface it as a warning (not a throw,
+      // not a scary error) so it's diagnosable without breaking the statistics page.
+      if (error || !data || data.length === 0) {
+        if (error && !/nonexisting field/i.test(error.message || '')) {
+          console.warn('Facebook video_insights returned an error:', {
+            videoId,
+            error,
+          });
+        }
+        return [];
+      }
+
+      const result: AnalyticsData[] = [];
+
+      for (const metric of data) {
+        const value = metric.values?.[0]?.value;
+        if (value === undefined) continue;
+
+        let label = '';
+        let total = '';
+        let breakdowns: AnalyticsBreakdown[] = [];
+
+        switch (metric.name) {
+          case 'total_video_views':
+            label = 'Views';
+            total = String(value);
+            break;
+          case 'fb_reels_total_plays':
+            label = 'Plays';
+            total = String(value);
+            break;
+          case 'total_video_reactions_by_type_total':
+          case 'post_video_likes_by_reaction_type':
+            // This returns an object with reaction types
+            if (typeof value === 'object') {
+              const totalReactions = Object.values(
+                value as Record<string, number>
+              ).reduce((sum: number, v: number) => sum + v, 0);
+              label = 'Reactions';
+              total = String(totalReactions);
+              breakdowns = this.toBreakdown('Reaction', value, reactionNames);
+            }
+            break;
+          case 'post_video_social_actions':
+            // This returns an object with action types (comments, shares)
+            if (typeof value === 'object') {
+              const totalActions = Object.values(
+                value as Record<string, number>
+              ).reduce((sum: number, v: number) => sum + v, 0);
+              label = 'Engagement';
+              total = String(totalActions);
+              breakdowns = this.toBreakdown('Action', value);
+            }
+            break;
+        }
+
+        if (label) {
+          result.push({
+            label,
+            percentageChange: 0,
+            ...(breakdowns.length ? { breakdowns } : {}),
+            data: [{ total, date: today }],
+          });
+        }
+      }
+
+      return result;
+    } catch (err) {
+      console.error('Error fetching Facebook video post analytics:', err);
+      return [];
+    }
+  }
+
+  // Meta automation helpers, shared with the Instagram providers
+
+  // The permissions a Meta token (a page's or a user's) has now, read with the
+  // app's own token. Undefined when Meta can't tell (an expired token) or the
+  // token is another app's.
+  static async metaGrantedScopes(token: string): Promise<string[] | undefined> {
+    if (
+      !token ||
+      !process.env.FACEBOOK_APP_ID ||
+      !process.env.FACEBOOK_APP_SECRET
+    ) {
+      return undefined;
+    }
+
+    const { data } = await (
+      await fetch(
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/debug_token` +
+          `?input_token=${encodeURIComponent(token)}` +
+          `&access_token=${encodeURIComponent(
+            `${process.env.FACEBOOK_APP_ID}|${process.env.FACEBOOK_APP_SECRET}`
+          )}`,
+        { signal: AbortSignal.timeout(30000) }
+      )
+    )
+      .json()
+      .catch(() => ({}));
+
+    return data?.is_valid &&
+      String(data?.app_id) === process.env.FACEBOOK_APP_ID &&
+      Array.isArray(data?.scopes)
+      ? data.scopes.map((scope: any) => String(scope))
+      : undefined;
+  }
+
+  // Meta webhooks (Facebook Pages and both Instagram flavors): GET is the
+  // subscription handshake, POST is signed with the app secret over the raw body
+  static async metaWebhookVerification(
+    request: AutomationWebhookRequest,
+    secret?: string
+  ): Promise<string | boolean> {
+    if (request.method === 'GET') {
+      return request.query['hub.mode'] === 'subscribe' &&
+        automationWebhooksEnabled() &&
+        request.query['hub.verify_token'] ===
+          process.env.AUTOMATIONS_VERIFY_TOKEN
+        ? String(request.query['hub.challenge'] || '')
+        : false;
+    }
+
+    const signature = String(request.headers['x-hub-signature-256'] || '');
+    if (!signature || !request.rawBody || !secret) {
+      return false;
+    }
+
+    const expected = Buffer.from(
+      'sha256=' +
+        createHmac('sha256', secret).update(request.rawBody).digest('hex')
+    );
+    const received = Buffer.from(signature);
+    return (
+      received.length === expected.length && timingSafeEqual(received, expected)
+    );
+  }
+
+  // Meta ids are numbers, page posts and comments join two with "_". Anything
+  // else in a webhook is never put in a Graph API url.
+  static isMetaId(value: any) {
+    return /^\d{1,40}(_\d{1,40}){0,2}$/.test(String(value ?? ''));
+  }
+
+  // The direct messages of a Meta webhook delivery, the same shape on
+  // Messenger and Instagram. Echoes are the messages the account sent itself.
+  static metaMessageEvents(payload: any): AutomationEvent[] {
+    return (payload?.entry || []).flatMap((entry: any) =>
+      (entry?.messaging || [])
+        .filter(
+          (messaging: any) =>
+            !!messaging?.message?.text &&
+            !messaging?.message?.is_echo &&
+            FacebookProvider.isMetaId(entry?.id) &&
+            FacebookProvider.isMetaId(messaging?.sender?.id) &&
+            String(messaging.sender.id) !== String(entry.id)
+        )
+        .map(
+          (messaging: any): AutomationEvent => ({
+            type: 'message',
+            accountId: String(entry.id),
+            senderId: String(messaging.sender.id),
+            text: String(messaging.message.text),
+          })
+        )
+    );
+  }
+
+  // Subscribes an account to the app's webhooks. On a Facebook Page the
+  // Facebook and the Instagram channel of it can need other fields, the list
+  // Meta has is read first and only extended. Instagram Login has no such read
+  // and its fields are the app's, they are set as they are.
+  static async metaSubscribe(
+    fetcher: (
+      url: string,
+      options: RequestInit,
+      identifier: string
+    ) => Promise<Response>,
+    host: string,
+    token: string,
+    appId: string | undefined,
+    fields: string[],
+    merge = true
+  ) {
+    const post = (all: string[]) =>
+      fetcher(
+        `https://${host}/${META_GRAPH_API_VERSION}/me/subscribed_apps?subscribed_fields=${all.join(
+          ','
+        )}&access_token=${token}`,
+        {
+          method: 'POST',
+          signal: AbortSignal.timeout(60000),
+        },
+        'subscribe automations'
+      );
+
+    if (!merge) {
+      await post(fields);
+      return;
+    }
+
+    // The Facebook and the Instagram channel of a page can subscribe at the
+    // same moment and each post what it read: the fields are read again after
+    // the post and the missing ones added, both end with all of them. A failed
+    // read throws, posting only the new fields would remove the other ones.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data } = await (
+        await fetcher(
+          `https://${host}/${META_GRAPH_API_VERSION}/me/subscribed_apps?access_token=${token}`,
+          { signal: AbortSignal.timeout(60000) },
+          'subscribed automations'
+        )
+      ).json();
+      const app =
+        (data || []).find((p: any) => !!appId && String(p?.id) === appId) ||
+        ((data || []).length === 1 && !data[0]?.id ? data[0] : undefined);
+      const current: string[] = app?.subscribed_fields || [];
+      if (fields.every((field) => current.includes(field))) {
+        return;
+      }
+
+      await post([...new Set([...current, ...fields])]);
+      await timer(500 + Math.floor(Math.random() * 1000));
+    }
+  }
+
+  // The comment a webhook named, read back with the channel's own token. Only
+  // a clear answer stops the automation: the platform doesn't know the
+  // comment, or it is another person's, on another post, or older than the 7
+  // days a private reply allows. Anything else (a permission, a timeout) lets
+  // it run.
+  static async metaCommentExists(
+    url: string,
+    comment: { senderId: string; postId: string },
+    fields: { from: string; post?: string; time: string }
+  ) {
+    try {
+      const response = await fetch(url, {
+        signal: AbortSignal.timeout(30000),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        // (#100) the object does not exist, was deleted or can't be read
+        return json?.error?.code !== 100;
+      }
+
+      const from = json?.[fields.from]?.id;
+      if (from && String(from) !== String(comment.senderId)) {
+        return false;
+      }
+
+      const post = fields.post ? json?.[fields.post]?.id : undefined;
+      if (post && String(post) !== String(comment.postId)) {
+        return false;
+      }
+
+      const time = json?.[fields.time];
+      if (time && Date.now() - new Date(time).getTime() > 7 * 24 * 3600000) {
+        return false;
+      }
+
+      return true;
+    } catch (err) {
+      return true;
+    }
+  }
+
+  async automationVerification(request: AutomationWebhookRequest) {
+    return FacebookProvider.metaWebhookVerification(
+      request,
+      process.env.FACEBOOK_APP_SECRET
+    );
+  }
+
+  async grantedScopes(integration: Integration) {
+    return FacebookProvider.metaGrantedScopes(integration.token);
+  }
+
+  automationEvents(payload: any): AutomationEvent[] {
+    const comments = (payload?.entry || []).flatMap((entry: any) =>
+      (entry?.changes || [])
+        .filter((change: any) => {
+          const value = change?.value;
+          return (
+            change?.field === 'feed' &&
+            value?.item === 'comment' &&
+            value?.verb === 'add' &&
+            FacebookProvider.isMetaId(entry?.id) &&
+            FacebookProvider.isMetaId(value?.comment_id) &&
+            FacebookProvider.isMetaId(value?.post_id) &&
+            // top level comments only, the parent of a reply is a comment
+            (!value?.parent_id || value.parent_id === value.post_id) &&
+            // the person is needed to answer them once
+            FacebookProvider.isMetaId(value?.from?.id) &&
+            // a comment the page hid
+            !value?.is_hidden &&
+            // never the page itself, its own replies would trigger it again
+            String(value?.from?.id || '') !== String(entry.id)
+          );
+        })
+        .map((change: any): AutomationEvent => {
+          const value = change.value;
+          const postId = String(value.post_id);
+          return {
+            type: 'comment',
+            accountId: String(entry.id),
+            // posts are stored as {page}_{post}, videos with the bare id
+            postIds: [postId, postId.split('_').pop()!],
+            commentId: String(value.comment_id),
+            senderId: String(value.from.id),
+            senderName: value.from?.name,
+            text: String(value.message || ''),
+          };
+        })
+    );
+
+    return [...comments, ...FacebookProvider.metaMessageEvents(payload)];
+  }
+
+  async subscribeToAutomations(integration: Integration) {
+    const subscribe = (fields: string[]) =>
+      FacebookProvider.metaSubscribe(
+        this.fetch.bind(this),
+        'graph.facebook.com',
+        integration.token,
+        process.env.FACEBOOK_APP_ID,
+        fields
+      );
+
+    // messages needs pages_messaging: only when the platform refused the
+    // subscription itself, the comments are subscribed without them
+    await subscribe(['feed', 'messages']).catch((err) =>
+      err?.details?.[0]?.identifier === 'subscribe automations'
+        ? subscribe(['feed'])
+        : Promise.reject(err)
+    );
+  }
+
+  async automationCommentExists(
+    integration: Integration,
+    comment: AutomationComment
+  ) {
+    return FacebookProvider.metaCommentExists(
+      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${encodeURIComponent(
+        comment.id
+      )}?fields=from,created_time&access_token=${integration.token}`,
+      comment,
+      { from: 'from', time: 'created_time' }
+    );
+  }
+
+  @AutomationAction({
+    type: 'reply',
+    title: 'Reply to the comment',
+    description: 'A public reply under the comment',
+    scopes: ['pages_manage_engagement', 'pages_manage_metadata'],
+    maxLength: 8000,
+    linksClickable: true,
+  })
+  async automationReply(
+    integration: Integration,
+    comment: AutomationComment,
+    message: string
+  ) {
+    const { id } = await (
+      await this.fetch(
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${encodeURIComponent(
+          comment.id
+        )}/comments?access_token=${integration.token}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ message }),
+          signal: AbortSignal.timeout(60000),
+        },
+        'automation reply'
+      )
+    ).json();
+
+    return { id };
+  }
+
+  @AutomationAction({
+    type: 'dm',
+    title: 'Send a private message',
+    description: 'A Messenger message to the person who commented',
+    scopes: ['pages_messaging', 'pages_manage_metadata'],
+    maxLength: 2000,
+    linksClickable: true,
+  })
+  async automationDm(
+    integration: Integration,
+    comment: AutomationComment,
+    message: string
+  ) {
+    // a private reply: one per comment, within 7 days of it
+    const { message_id, recipient_id } = await (
+      await this.fetch(
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/messages?access_token=${integration.token}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            recipient: { comment_id: comment.id },
+            message: { text: message },
+          }),
+          signal: AbortSignal.timeout(60000),
+        },
+        'automation dm'
+      )
+    ).json();
+
+    return { id: message_id, recipientId: recipient_id };
   }
 }

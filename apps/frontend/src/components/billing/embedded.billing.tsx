@@ -29,6 +29,7 @@ import 'dayjs/locale/tr';
 import 'dayjs/locale/vi';
 import localizedFormat from 'dayjs/plugin/localizedFormat';
 import i18next from 'i18next';
+import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
@@ -45,8 +46,9 @@ export const EmbeddedBilling: FC<{
   secret: string;
   showCoupon?: boolean;
   autoApplyCoupon?: string;
+  onSubmit?: () => void;
   planName?: string;
-}> = ({ stripe, secret, showCoupon = false, autoApplyCoupon, planName }) => {
+}> = ({ stripe, secret, showCoupon = false, autoApplyCoupon, onSubmit, planName }) => {
   const [saveSecret, setSaveSecret] = useState(secret);
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useCookie('mode', 'dark');
@@ -109,6 +111,7 @@ export const EmbeddedBilling: FC<{
         <FormWrapper
           showCoupon={showCoupon}
           autoApplyCoupon={autoApplyCoupon}
+          onSubmit={onSubmit}
           planName={planName}
         />
       </CheckoutProvider>
@@ -119,8 +122,9 @@ export const EmbeddedBilling: FC<{
 const FormWrapper: FC<{
   showCoupon?: boolean;
   autoApplyCoupon?: string;
+  onSubmit?: () => void;
   planName?: string;
-}> = ({ showCoupon = false, autoApplyCoupon, planName }) => {
+}> = ({ showCoupon = false, autoApplyCoupon, onSubmit, planName }) => {
   const checkoutState = useCheckout();
   const toaster = useToaster();
   const [loading, setLoading] = useState(false);
@@ -134,6 +138,7 @@ const FormWrapper: FC<{
     setLoading(true);
 
     const { checkout } = checkoutState;
+    onSubmit?.();
 
     const confirmResult = await checkout.confirm();
 
@@ -245,7 +250,7 @@ const PriceBreakdown: FC<{ planName?: string }> = ({
   const dueToday = checkout?.total?.total?.amount || '$0.00';
   const nextBillingTotal = recurring?.dueNext?.total?.amount;
   const nextBillingDate = recurring?.trial?.trialEnd
-    ? dayjs(recurring.trial.trialEnd * 1000).format('LL')
+    ? newDayjs(recurring.trial.trialEnd * 1000).format('LL')
     : null;
   const billingInterval =
     recurring?.interval === 'month'
@@ -394,11 +399,11 @@ const AppliedCouponDisplay: FC<{
 
     if (expiresAt && typeof expiresAt === 'number') {
       const date = new Date(expiresAt * 1000);
-      return dayjs(date).format('LL');
+      return newDayjs(date).format('LL');
     }
 
     if (expiresAt && typeof expiresAt === 'string') {
-      return dayjs(expiresAt).format('LL');
+      return newDayjs(expiresAt).format('LL');
     }
 
     return null;
@@ -652,7 +657,7 @@ const SubmitBar: FC<{ loading: boolean }> = ({ loading }) => {
             {t('billing_ending', 'ending')}{' '}
             <br className="hidden mobile:block" />
             <span className="text-textColor font-[600]">
-              {dayjs(
+              {newDayjs(
                 checkout.checkout.recurring?.trial?.trialEnd * 1000
               ).format('LL')}{' '}
               —{' '}

@@ -3,6 +3,7 @@ import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { textSlicer } from '@gitroom/helpers/utils/count.length';
+import { escape } from 'lodash';
 import { FACEBOOK_PRESET_MAX_CHARS } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/facebook.dto';
 import { getPresetBackground } from '@gitroom/frontend/components/new-launch/providers/facebook/facebook.background';
 import { FC } from 'react';
@@ -107,15 +108,19 @@ export const FacebookPreview: FC<{
     );
 
     const finalValue =
-      newContent
-        .slice(start, end)
-        .replace(/\[\[\[([.\s\S]*?)]]]/, (match, match1) => {
+      escape(newContent.slice(start, end)).replace(
+        /\[\[\[([.\s\S]*?)]]]/,
+        (match, match1) => {
           return `<span class="font-bold font-[arial]" style="color: #ae8afc">${match1}</span>`;
-        }) +
+        }
+      ) +
       `<mark class="bg-red-500" data-tooltip-id="tooltip" data-tooltip-content="This text will be cropped">` +
-      newContent.slice(end).replace(/\[\[\[([.\s\S]*?)]]]/, (match, match1) => {
-        return `<span class="font-bold font-[arial]" style="color: #ae8afc">${match1}</span>`;
-      }) +
+      escape(newContent.slice(end)).replace(
+        /\[\[\[([.\s\S]*?)]]]/,
+        (match, match1) => {
+          return `<span class="font-bold font-[arial]" style="color: #ae8afc">${match1}</span>`;
+        }
+      ) +
       `</mark>`;
 
     return { text: finalValue, images: p.image };
@@ -153,6 +158,7 @@ export const FacebookPreview: FC<{
       </div>
       {background ? (
         <div
+          dir="auto"
           className="-mx-[15px] min-h-[320px] flex items-center justify-center text-center px-[32px] py-[32px] text-[28px] font-[700] leading-[36px] whitespace-pre-line break-words"
           style={{ background: background.background, color: background.text }}
           dangerouslySetInnerHTML={{
@@ -161,6 +167,7 @@ export const FacebookPreview: FC<{
         />
       ) : (
         <div
+          dir="auto"
           className="text-[14px] font-[400] whitespace-pre-line"
           dangerouslySetInnerHTML={{
             __html: renderContent?.[0]?.text,
@@ -295,6 +302,7 @@ export const FacebookPreview: FC<{
                       </div>
                     </div>
                     <div
+                      dir="auto"
                       className="whitespace-pre-line text-[14px] font-[400]"
                       dangerouslySetInnerHTML={{
                         __html: value.text,

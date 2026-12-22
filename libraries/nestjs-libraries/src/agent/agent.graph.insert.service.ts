@@ -15,8 +15,7 @@ import {
 
 const model = new ChatOpenAI({
   apiKey: getOpenAIApiKey(),
-  model: getOpenAIModel('gpt-4o-2024-08-06'),
-  temperature: 0,
+  model: getOpenAIModel('gpt-6.2-sol'),
   configuration: { baseURL: getOpenAIBaseUrl() },
 });
 

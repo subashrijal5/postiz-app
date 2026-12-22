@@ -145,4 +145,6 @@ export default withProvider({
     }
     return 280;
   },
+  inlineImages: (values) => values?.post_type === 'article',
+  stripLinks: (values) => values?.post_type !== 'article',
 });

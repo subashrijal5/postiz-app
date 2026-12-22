@@ -1,7 +1,14 @@
 'use client';
 
-import React, { FC, useCallback, useEffect, useMemo, useState } from 'react';
-import useSWR from 'swr';
+import React, {
+  FC,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import useSWR, { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { loadStripe, Stripe } from '@stripe/stripe-js';
@@ -23,9 +30,16 @@ import {
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useDubClickId } from '@gitroom/frontend/components/layout/dubAnalytics';
+import { useXClickId } from '@gitroom/frontend/components/layout/x.pixel.component';
+import { useLinkedInClickId } from '@gitroom/frontend/components/layout/linkedin.pixel.component';
+import { useTrack } from '@gitroom/react/helpers/use.track';
+import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
+import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
+import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import useCookie from 'react-use-cookie';
 import { LogoutComponent } from '@gitroom/frontend/components/layout/logout.component';
 import { DeveloperIconComponent } from '@gitroom/frontend/components/developer/developer.icon.component';
+import { InvoicesComponent } from '@gitroom/frontend/components/layout/invoices.component';
 import i18next from 'i18next';
 import type { StripeElementLocale } from '@stripe/stripe-js';
 
@@ -77,19 +91,43 @@ export const FirstBillingComponent = () => {
   const user = useUser();
   const dub = useDubClickId();
   const [stripe, setStripe] = useState<null | Promise<Stripe>>(null);
+  const [stripeFailed, setStripeFailed] = useState(false);
   const [tier, setTier] = useState('STANDARD');
   const [period, setPeriod] = useState('MONTHLY');
   const fetch = useFetch();
+  const { mutate } = useSWRConfig();
+  const modals = useModals();
   const t = useT();
   const [datafast_visitor_id] = useCookie('datafast_visitor_id', '');
   const [datafast_session_id] = useCookie('datafast_session_id', '');
+  const [fbc] = useCookie('_fbc', '');
+  const [fbp] = useCookie('_fbp', '');
+  const twclid = useXClickId();
+  const li_fat_id = useLinkedInClickId();
+  const track = useTrack();
+  // a declined card is submitted again, the checkout started once
+  const checkoutTracked = useRef(false);
+
+  const trackCheckout = useCallback(() => {
+    if (checkoutTracked.current) {
+      return;
+    }
+    checkoutTracked.current = true;
+    track(TrackEnum.InitiateCheckout, {
+      value: pricing[tier][period === 'MONTHLY' ? 'month_price' : 'year_price'],
+      currency: 'USD',
+    });
+  }, [track, tier, period]);
+
   // useT() re-renders this component on language change, so this stays fresh.
   const currentLanguage = i18next.resolvedLanguage;
 
   useEffect(() => {
-    setStripe(
-      loadStripe(stripeClient, { locale: toStripeLocale(currentLanguage) })
-    );
+    const stripePromise = loadStripe(stripeClient, {
+      locale: toStripeLocale(currentLanguage),
+    });
+    stripePromise.catch(() => setStripeFailed(true));
+    setStripe(stripePromise);
   }, [currentLanguage]);
 
   const loadCheckout = useCallback(async () => {
@@ -103,6 +141,10 @@ export const FirstBillingComponent = () => {
             ? { datafast_visitor_id, datafast_session_id }
             : {}),
           ...(dub ? { dub } : {}),
+          ...(fbc ? { fbc } : {}),
+          ...(fbp ? { fbp } : {}),
+          ...(twclid ? { twclid } : {}),
+          ...(li_fat_id ? { li_fat_id } : {}),
         }),
       })
     ).json();
@@ -119,6 +161,12 @@ export const FirstBillingComponent = () => {
       refreshWhenHidden: false,
     }
   );
+
+  useEffect(() => {
+    if (data?.blocked) {
+      mutate('/user/self');
+    }
+  }, [data?.blocked, mutate]);
 
   const price = useMemo(
     () => Object.entries(pricing).filter(([key, value]) => key !== 'FREE'),
@@ -186,6 +234,7 @@ export const FirstBillingComponent = () => {
         <div className="flex items-center">
           <div className="flex gap-[20px] text-textItemBlur">
             <OrganizationSelector />
+            <InvoicesComponent />
             <div className="hover:text-newTextColor">
               <ModeComponent />
             </div>
@@ -215,12 +264,20 @@ export const FirstBillingComponent = () => {
                 'Another account with this email already has an active subscription. Please log off and sign in to that account to manage your subscription.'
               )}
             </div>
+          ) : stripeFailed ? (
+            <div className="mt-[24px] p-[24px] rounded-[20px] border-[1.5px] border-newColColor text-[16px] font-[500]">
+              {t(
+                'billing_stripe_load_failed',
+                'The payment form could not be loaded. Please disable ad blockers or privacy extensions for this page and reload.'
+              )}
+            </div>
           ) : !isLoading && data && stripe ? (
             <EmbeddedBilling
               stripe={stripe}
               secret={data.client_secret}
               showCoupon={period === 'MONTHLY'}
               autoApplyCoupon={data.auto_apply_coupon}
+              onSubmit={trackCheckout}
               planName={tierName(tier)}
             />
           ) : (
@@ -334,8 +391,9 @@ type FeatureItem = {
   prefix?: string | number;
 };
 
-export const BillingFeatures: FC<{ tier: string }> = ({ tier }) => {
+export const useBillingFeatures = (tier: string) => {
   const t = useT();
+  const { automations } = useVariables();
   const features = useMemo(() => {
     const currentPricing = pricing[tier];
     const channelsOr = currentPricing.channel;
@@ -391,8 +449,22 @@ export const BillingFeatures: FC<{ tier: string }> = ({ tier }) => {
         prefix: currentPricing?.generate_videos,
       });
     }
+    if (currentPricing?.clipping_minutes) {
+      list.push({
+        key: 'billing_clipping_minutes_per_month',
+        defaultValue: 'minutes of AI video clipping per month',
+        prefix: currentPricing?.clipping_minutes,
+      });
+    }
+    if (automations && currentPricing?.automation_runs) {
+      list.push({
+        key: 'billing_automation_runs_per_month',
+        defaultValue: 'comment automation runs per month',
+        prefix: currentPricing?.automation_runs.toLocaleString(),
+      });
+    }
     return list;
-  }, [tier]);
+  }, [tier, automations]);
 
   const renderFeature = (feature: FeatureItem) => {
     const translatedText = t(feature.key, feature.defaultValue);
@@ -404,6 +476,15 @@ export const BillingFeatures: FC<{ tier: string }> = ({ tier }) => {
     }
     return translatedText;
   };
+
+  return features.map((feature) => ({
+    key: feature.key,
+    label: renderFeature(feature),
+  }));
+};
+
+export const BillingFeatures: FC<{ tier: string }> = ({ tier }) => {
+  const features = useBillingFeatures(tier);
 
   return (
     <div className="grid grid-cols-2 mobile:grid-cols-1 gap-y-[8px] gap-x-[32px]">
@@ -423,7 +504,7 @@ export const BillingFeatures: FC<{ tier: string }> = ({ tier }) => {
               />
             </svg>
           </div>
-          <div>{renderFeature(feature)}</div>
+          <div>{feature.label}</div>
         </div>
       ))}
     </div>

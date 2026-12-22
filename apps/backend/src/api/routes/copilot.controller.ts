@@ -12,7 +12,6 @@ import {
   CopilotRuntime,
   OpenAIAdapter,
   copilotRuntimeNodeHttpEndpoint,
-  copilotRuntimeNextJSAppRouterEndpoint,
 } from '@copilotkit/runtime';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization } from '@prisma/client';
@@ -34,6 +33,15 @@ export type ChannelsContext = {
   ui: string;
 };
 
+// the copilot runtime writes its own CORS headers on the response, keep them aligned with main.ts
+const copilotCors = () => ({
+  origin: [
+    process.env.FRONTEND_URL,
+    'http://localhost:6274',
+  ],
+  credentials: !process.env.NOT_SECURED,
+});
+
 @Controller('/copilot')
 export class CopilotController {
   constructor(
@@ -41,6 +49,7 @@ export class CopilotController {
     private _mastraService: MastraService
   ) {}
   @Post('/chat')
+  @CheckPolicies([AuthorizationActions.Create, Sections.AI])
   chatAgent(@Req() req: Request, @Res() res: Response) {
     if (
       process.env.OPENAI_API_KEY === undefined ||
@@ -52,9 +61,10 @@ export class CopilotController {
 
     const copilotRuntimeHandler = copilotRuntimeNodeHttpEndpoint({
       endpoint: '/copilot/chat',
+      cors: copilotCors(),
       runtime: new CopilotRuntime(),
       serviceAdapter: new OpenAIAdapter({
-        model: getOpenAIModel('gpt-4.1'),
+        model: getOpenAIModel('gpt-6.2-sol'),
       }),
     });
 
@@ -79,7 +89,7 @@ export class CopilotController {
     const requestContext = new RequestContext<ChannelsContext>();
     requestContext.set(
       'integrations',
-      req?.body?.variables?.properties?.integrations || []
+      req?.body?.body?.forwardedProps?.integrations || []
     );
 
     requestContext.set('organization', JSON.stringify(organization));
@@ -95,22 +105,23 @@ export class CopilotController {
       agents,
     });
 
-    const copilotRuntimeHandler = copilotRuntimeNextJSAppRouterEndpoint({
+    const copilotRuntimeHandler = copilotRuntimeNodeHttpEndpoint({
       endpoint: '/copilot/agent',
+      cors: copilotCors(),
       runtime,
-      // properties: req.body.variables.properties,
       serviceAdapter: new OpenAIAdapter({
-        model: getOpenAIModel('gpt-4.1'),
+        model: getOpenAIModel('gpt-6.2-sol'),
       }),
     });
 
-    return copilotRuntimeHandler.handleRequest(req, res);
+    return copilotRuntimeHandler(req, res);
   }
 
   @Get('/credits')
   calculateCredits(
     @GetOrgFromRequest() organization: Organization,
-    @Query('type') type: 'ai_images' | 'ai_videos'
+    @Query('type')
+    type: 'ai_images' | 'ai_videos' | 'clipping_minutes'
   ) {
     return this._subscriptionService.checkCredits(
       organization,

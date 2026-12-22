@@ -33,6 +33,7 @@ import { GmbProvider } from '@gitroom/nestjs-libraries/integrations/social/gmb.p
 import { KickProvider } from '@gitroom/nestjs-libraries/integrations/social/kick.provider';
 import { TwitchProvider } from '@gitroom/nestjs-libraries/integrations/social/twitch.provider';
 import { SocialAbstract } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { AutomationActionParams } from '@gitroom/nestjs-libraries/integrations/automation.decorator';
 import { MoltbookProvider } from '@gitroom/nestjs-libraries/integrations/social/moltbook.provider';
 import { SkoolProvider } from '@gitroom/nestjs-libraries/integrations/social/skool.provider';
 import { WhopProvider } from '@gitroom/nestjs-libraries/integrations/social/whop.provider';
@@ -100,7 +101,12 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
  * providers that work perfectly well.
  */
 export const socialProviderRequiredEnv: Record<string, string[][]> = {
-  x: [['X_API_KEY'], ['X_API_SECRET']],
+  // getter: X_OAUTH_VERSION=2 connects new channels with a different key pair
+  get x() {
+    return process.env.X_OAUTH_VERSION === '2'
+      ? [['X_CLIENT_ID'], ['X_CLIENT_SECRET']]
+      : [['X_API_KEY'], ['X_API_SECRET']];
+  },
   linkedin: [['LINKEDIN_CLIENT_ID'], ['LINKEDIN_CLIENT_SECRET']],
   'linkedin-page': [['LINKEDIN_CLIENT_ID'], ['LINKEDIN_CLIENT_SECRET']],
   reddit: [['REDDIT_CLIENT_ID'], ['REDDIT_CLIENT_SECRET']],
@@ -125,7 +131,16 @@ export const socialProviderRequiredEnv: Record<string, string[][]> = {
   kick: [['KICK_CLIENT_ID'], ['KICK_SECRET']],
   twitch: [['TWITCH_CLIENT_ID'], ['TWITCH_CLIENT_SECRET']],
   mastodon: [['MASTODON_CLIENT_ID'], ['MASTODON_CLIENT_SECRET']],
-  wrapcast: [['NEYNAR_CLIENT_ID'], ['NEYNAR_SECRET_KEY']],
+  wrapcast: [
+    ['NEYNAR_CLIENT_ID'],
+    ['NEYNAR_SECRET_KEY'],
+    ['NEYNAR_APP_FID'],
+    ['NEYNAR_APP_MNEMONIC'],
+  ],
+  'tiktok-business': [
+    ['TIKTOK_BUSINESS_CLIENT_ID'],
+    ['TIKTOK_BUSINESS_CLIENT_SECRET'],
+  ],
   telegram: [['TELEGRAM_TOKEN']],
   vk: [['VK_ID']],
   tumblr: [['TUMBLR_CLIENT_ID'], ['TUMBLR_CLIENT_SECRET']],
@@ -203,6 +218,7 @@ export class IntegrationManager {
             isExternal: !!p.externalUrl,
             isWeb3: !!p.isWeb3,
             isChromeExtension: !!p.isChromeExtension,
+            analyticsDays: p.analyticsDays?.() || [],
             ...(p.extensionCookies
               ? { extensionCookies: p.extensionCookies }
               : {}),
@@ -228,6 +244,28 @@ export class IntegrationManager {
           [],
       }),
       {}
+    );
+  }
+
+  // POST /integrations/function runs a provider method by name with the
+  // channel's token as its first argument, so only @Tool methods and the ones
+  // marked @DashboardFunction may be run that way.
+  isDashboardCallable(provider: SocialProvider, methodName: string) {
+    if (typeof (provider as any)[methodName] !== 'function') {
+      return false;
+    }
+
+    const isTool = this.getAllTools()[provider.identifier]?.some(
+      (p) => p.methodName === methodName
+    );
+
+    return (
+      isTool ||
+      !!Reflect.getMetadata(
+        'custom:dashboard_function',
+        provider.constructor.prototype,
+        methodName
+      )
     );
   }
 
@@ -269,6 +307,26 @@ export class IntegrationManager {
       .filter((f) => f.plugs.length);
   }
 
+  // The providers that can run automations and the actions each one has
+  getAllAutomations(): {
+    name: string;
+    identifier: string;
+    actions: (AutomationActionParams & { methodName: string })[];
+  }[] {
+    return socialIntegrationList
+      .filter(
+        (p) => !!p.automationEvents && !this.isHiddenProvider(p.identifier)
+      )
+      .map((p) => ({
+        name: p.name,
+        identifier: p.identifier,
+        actions:
+          Reflect.getMetadata('custom:automation', p.constructor.prototype) ||
+          [],
+      }))
+      .filter((p) => p.actions.length);
+  }
+
   getInternalPlugs(providerName: string) {
     const p = socialIntegrationList.find((p) => p.identifier === providerName)!;
     return {
@@ -284,6 +342,23 @@ export class IntegrationManager {
 
   getAllowedSocialsIntegrations() {
     return socialIntegrationList.map((p) => p.identifier);
+  }
+
+  // Providers that connect with a plain redirect to the platform - nothing to
+  // type or install first - so following a link is enough (the same ones the
+  // invite links of the add-channel screen offer)
+  getLinkableSocialsIntegrations() {
+    return socialIntegrationList
+      .filter(
+        (p) =>
+          isSocialProviderConfigured(p.identifier) &&
+          !this.isHiddenProvider(p.identifier) &&
+          !p.externalUrl &&
+          !p.customFields &&
+          !p.isWeb3 &&
+          !p.isChromeExtension
+      )
+      .map((p) => p.identifier);
   }
   getSocialIntegration(integration: string): SocialProvider {
     return socialIntegrationList.find((i) => i.identifier === integration)!;

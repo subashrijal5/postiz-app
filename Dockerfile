@@ -9,7 +9,7 @@
 # commands - same crash/restart isolation as separate images, without paying
 # for the same ~3GB of shared deps twice. Frontend still gets a fully
 # isolated image for free via Next's standalone output tracing below.
-FROM node:22.20-bookworm-slim AS base
+FROM node:22.24.0-bookworm-slim AS base
 ARG NEXT_PUBLIC_VERSION
 ENV NEXT_PUBLIC_VERSION=$NEXT_PUBLIC_VERSION
 
@@ -45,7 +45,7 @@ RUN NODE_OPTIONS="--max-old-space-size=4096" pnpm --filter ./apps/orchestrator r
 RUN pnpm prune --prod
 
 # ---- runtime-frontend: just the standalone Next server ----
-FROM node:22.20-bookworm-slim AS runtime-frontend
+FROM node:22.24.0-bookworm-slim AS runtime-frontend
 ARG NEXT_PUBLIC_VERSION
 ENV NEXT_PUBLIC_VERSION=$NEXT_PUBLIC_VERSION
 ENV NODE_ENV=production
@@ -60,7 +60,7 @@ CMD ["node", "apps/frontend/server.js"]
 # No fixed CMD - the two Dokploy Applications that use this image (backend,
 # orchestrator) each override --command to pick which dist entrypoint runs,
 # same idiom as a Django web + Celery worker sharing one image. ----
-FROM node:22.20-bookworm-slim AS runtime-server
+FROM node:22.24.0-bookworm-slim AS runtime-server
 ENV NODE_ENV=production
 # ca-certificates: outbound HTTPS to social provider APIs. openssl: Prisma's
 # query-engine runtime probes `openssl version` to pick the right binary

@@ -5,7 +5,7 @@ import {
   PostResponse,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { google } from 'googleapis';
 import { OAuth2Client } from 'google-auth-library/build/src/auth/oauth2client';
 import {
@@ -16,6 +16,7 @@ import {
 import * as process from 'node:process';
 import dayjs from 'dayjs';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
+import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 import { GmbSettingsDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/gmb.settings.dto';
 
 const clientAndGmb = () => {
@@ -43,6 +44,12 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
   identifier = 'gmb';
   name = 'Google My Business';
   isBetweenSteps = true;
+  multiAdd = true;
+  pageRequiredToPost = true;
+  // No previous period yet: Google reports the latest days late and returns
+  // them as days without a value, which would read as a drop against a
+  // complete previous period. Turn on once a live response confirms how
+  // many trailing days come back empty.
   scopes = [
     'https://www.googleapis.com/auth/userinfo.profile',
     'https://www.googleapis.com/auth/userinfo.email',
@@ -157,7 +164,7 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
   }
 
   async generateAuthUrl() {
-    const state = makeId(7);
+    const state = makeSecureId(7);
     const { client } = clientAndGmb();
     return {
       url: client.generateAuthUrl({
@@ -167,7 +174,7 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
         redirect_uri: `${process.env.FRONTEND_URL}/integrations/social/gmb`,
         scope: this.scopes.slice(0),
       }),
-      codeVerifier: makeId(11),
+      codeVerifier: makeSecureId(11),
       state,
     };
   }
@@ -202,6 +209,7 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     };
   }
 
+  @DashboardFunction()
   async pages(accessToken: string) {
     // Get all accounts with pagination
     const allAccounts: any[] = [];
@@ -221,6 +229,13 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
       });
       const accountsData = await accountsResponse.json();
 
+      if (!accountsResponse.ok) {
+        console.error(
+          `Failed to fetch GMB accounts (${accountsResponse.status}):`,
+          JSON.stringify(accountsData)
+        );
+      }
+
       if (accountsData.accounts) {
         allAccounts.push(...accountsData.accounts);
       }
@@ -235,6 +250,7 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     const allLocations: Array<{
       id: string;
       name: string;
+      address: string;
       picture: { data: { url: string } };
       accountName: string;
       locationName: string;
@@ -264,6 +280,13 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
             }
           );
           const locationsData = await locationsResponse.json();
+
+          if (!locationsResponse.ok) {
+            console.error(
+              `Failed to fetch GMB locations for account ${accountName} (${locationsResponse.status}):`,
+              JSON.stringify(locationsData)
+            );
+          }
 
           if (locationsData.locations) {
             for (const location of locationsData.locations) {
@@ -304,6 +327,14 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
                 // id is the full resource path for the v4 API: accounts/{accountId}/locations/{locationId}
                 id: fullResourceName,
                 name: location.title || 'Unnamed Location',
+                address: [
+                  ...(location.storefrontAddress?.addressLines || []),
+                  location.storefrontAddress?.locality,
+                  location.storefrontAddress?.administrativeArea,
+                  location.storefrontAddress?.postalCode,
+                ]
+                  .filter((f) => f)
+                  .join(', '),
                 picture: { data: { url: photoUrl } },
                 accountName: accountName,
                 locationName: location.name,
@@ -388,6 +419,9 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     const findPage = pages.find((p) => p.id === requiredId);
 
     if (!findPage) {
+      console.error(
+        `GMB location ${requiredId} not found among ${pages.length} listed locations`
+      );
       throw new Error('Location not found');
     }
 
@@ -508,8 +542,9 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     const postId = postData.name;
     const locationId = id.split('/').pop();
 
-    // GMB posts don't have direct URLs, but we can link to the business profile
-    const releaseURL = `https://business.google.com/locations/${locationId}`;
+    const releaseURL =
+      postData.searchUrl ||
+      `https://business.google.com/locations/${locationId}`;
 
     return [
       {
@@ -550,14 +585,22 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     };
   }
 
+  analyticsDays() {
+    return [7, 30, 90];
+  }
+
   async analytics(
     id: string,
     accessToken: string,
-    date: number
+    date: number,
+    offset = 0
   ): Promise<AnalyticsData[]> {
     try {
-      const endDate = dayjs().format('YYYY-MM-DD');
-      const startDate = dayjs().subtract(date, 'day').format('YYYY-MM-DD');
+      // offset moves the window back, its length stays `date` days. Both
+      // dates are inclusive, so an earlier window ends the day before.
+      const end = dayjs().subtract(offset ? offset + 1 : 0, 'day');
+      const endDate = end.format('YYYY-MM-DD');
+      const startDate = end.subtract(date, 'day').format('YYYY-MM-DD');
 
       // id is in format: accounts/{accountId}/locations/{locationId}
       // Business Profile Performance API expects: locations/{locationId}
@@ -622,6 +665,7 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
           analytics.push({
             label,
             percentageChange: 0,
+            aggregation: 'sum',
             data: dataPoints,
           });
         }

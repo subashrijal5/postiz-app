@@ -4,8 +4,11 @@ import {
   PostResponse,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
-import { SocialAbstract } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
+import {
+  BadBody,
+  SocialAbstract,
+} from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { Integration } from '@prisma/client';
 import { DiscordDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/discord.dto';
 import { Tool } from '@gitroom/nestjs-libraries/integrations/tool.decorator';
@@ -61,14 +64,14 @@ export class DiscordProvider extends SocialAbstract implements SocialProvider {
     };
   }
   async generateAuthUrl() {
-    const state = makeId(6);
+    const state = makeSecureId(6);
     return {
       url: `https://discord.com/oauth2/authorize?client_id=${
         process.env.DISCORD_CLIENT_ID
       }&permissions=377957124096&response_type=code&redirect_uri=${encodeURIComponent(
         `${process.env.FRONTEND_URL}/integrations/social/discord`
       )}&integration_type=0&scope=bot+identify+guilds&state=${state}`,
-      codeVerifier: makeId(10),
+      codeVerifier: makeSecureId(10),
       state,
     };
   }
@@ -187,6 +190,18 @@ export class DiscordProvider extends SocialAbstract implements SocialProvider {
     }, this.identifier);
   }
 
+  private async assertChannelInGuild(guildId: string, channel: string) {
+    const allowed = await this.channels('', {}, guildId);
+    if (!allowed.some((p: { id: string }) => p.id === String(channel))) {
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify({ channel }),
+        '{}',
+        'The selected channel does not belong to the connected Discord server'
+      );
+    }
+  }
+
   async post(
     id: string,
     accessToken: string,
@@ -194,6 +209,7 @@ export class DiscordProvider extends SocialAbstract implements SocialProvider {
   ): Promise<PostResponse[]> {
     const [firstPost] = postDetails;
     const channel = firstPost.settings.channel;
+    await this.assertChannelInGuild(id, channel);
 
     const data = await this.sendMessageWithMedia(
       channel,
@@ -221,6 +237,7 @@ export class DiscordProvider extends SocialAbstract implements SocialProvider {
   ): Promise<PostResponse[]> {
     const [commentPost] = postDetails;
     const channel = commentPost.settings.channel;
+    await this.assertChannelInGuild(id, channel);
 
     // For Discord, we create a thread from the original message for comments
     // If we don't have a thread yet, create one
@@ -390,6 +407,13 @@ export class DiscordProvider extends SocialAbstract implements SocialProvider {
       return {
         type: 'retry',
         value: 'Rate limited by Discord',
+      };
+    }
+
+    if (body.includes('401: Unauthorized')) {
+      return {
+        type: 'bad-body',
+        value: 'Discord rejected the Postiz bot token, reconnecting will not help',
       };
     }
 
