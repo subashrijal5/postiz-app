@@ -6,6 +6,7 @@ import { EmailNotificationsDto } from '@gitroom/nestjs-libraries/dtos/users/emai
 import { TimezoneDto } from '@gitroom/nestjs-libraries/dtos/users/timezone.dto';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { IntegrationRepository } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.repository';
+import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import {
   ReviewAskDto,
@@ -20,6 +21,7 @@ export class UsersService {
     private _usersRepository: UsersRepository,
     private _organizationRepository: OrganizationRepository,
     private _integrationRepository: IntegrationRepository,
+    private _integrationService: IntegrationService,
     private _notificationService: NotificationService
   ) {}
 
@@ -144,6 +146,7 @@ export class UsersService {
           }
         }
 
+        await this._integrationService.deleteAllChannels(org.id);
         await this._integrationRepository.deleteIntegrationsForAccount(org.id);
         await this._organizationRepository.deleteOrganization(org.id);
       } else {

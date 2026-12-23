@@ -163,6 +163,13 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     };
   }
 
+  // Without its own Google app, GMB uses the YouTube one
+  sharesLoginWith = process.env.GOOGLE_GMB_CLIENT_ID ? [] : ['youtube'];
+
+  async revokeAccess(token: string) {
+    await clientAndGmb().client.revokeToken(token);
+  }
+
   async generateAuthUrl() {
     const state = makeSecureId(7);
     const { client } = clientAndGmb();

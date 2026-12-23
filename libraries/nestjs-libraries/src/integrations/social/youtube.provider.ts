@@ -71,14 +71,13 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   // The Analytics API has no lookback limit, so the previous period loads too
   analyticsPreviousPeriod = true;
   dto = YoutubeSettingsDto;
+  // Google verifies the app only with the narrowest scopes: upload covers the
+  // video and its thumbnail, readonly the channel and the statistics
   scopes = [
     'https://www.googleapis.com/auth/userinfo.profile',
     'https://www.googleapis.com/auth/userinfo.email',
-    'https://www.googleapis.com/auth/youtube',
-    'https://www.googleapis.com/auth/youtube.force-ssl',
     'https://www.googleapis.com/auth/youtube.readonly',
     'https://www.googleapis.com/auth/youtube.upload',
-    'https://www.googleapis.com/auth/youtubepartner',
     'https://www.googleapis.com/auth/yt-analytics.readonly',
   ];
 
@@ -312,6 +311,13 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       picture: data?.picture || '',
       username: '',
     };
+  }
+
+  // Without its own Google app, GMB uses the YouTube one
+  sharesLoginWith = process.env.GOOGLE_GMB_CLIENT_ID ? [] : ['gmb'];
+
+  async revokeAccess(token: string) {
+    await clientAndYoutube().client.revokeToken(token);
   }
 
   async generateAuthUrl() {

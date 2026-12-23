@@ -584,7 +584,57 @@ export class IntegrationService {
   }
 
   async deleteChannel(org: string, id: string) {
-    return this._integrationRepository.deleteChannel(org, id);
+    const integration = await this._integrationRepository.getIntegrationById(
+      org,
+      id
+    );
+    const deleted = await this._integrationRepository.deleteChannel(org, id);
+    if (integration && !integration.deletedAt) {
+      await this.revokeAccess(integration);
+    }
+
+    return deleted;
+  }
+
+  async deleteAllChannels(org: string) {
+    for (const { id } of await this._integrationRepository.getIntegrationsList(
+      org
+    )) {
+      await this.deleteChannel(org, id);
+    }
+  }
+
+  // Called after the channel is deleted, a failure never blocks the deletion
+  async revokeAccess(
+    integration: Pick<
+      Integration,
+      'id' | 'providerIdentifier' | 'rootInternalId' | 'token' | 'refreshToken'
+    >
+  ) {
+    try {
+      const provider = this._integrationManager.getSocialIntegration(
+        integration.providerIdentifier
+      );
+      const token = integration.refreshToken || integration.token;
+      if (!provider?.revokeAccess || !integration.rootInternalId || !token) {
+        return;
+      }
+
+      if (
+        await this._integrationRepository.isLoginInUse(
+          integration.rootInternalId,
+          [integration.providerIdentifier, ...(provider.sharesLoginWith || [])]
+        )
+      ) {
+        return;
+      }
+
+      await provider.revokeAccess(token);
+    } catch (err) {
+      console.error(
+        `Could not revoke the ${integration.providerIdentifier} access of channel ${integration.id}`
+      );
+    }
   }
 
   async disableIntegrations(org: string, totalChannels: number) {

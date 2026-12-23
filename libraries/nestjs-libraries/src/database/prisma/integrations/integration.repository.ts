@@ -1055,6 +1055,18 @@ export class IntegrationRepository {
     });
   }
 
+  // Any organization: the platform has one grant per login for the whole app
+  async isLoginInUse(rootInternalId: string, providers: string[]) {
+    return !!(await this._integration.model.integration.findFirst({
+      where: {
+        rootInternalId,
+        providerIdentifier: { in: providers },
+        deletedAt: null,
+      },
+      select: { id: true },
+    }));
+  }
+
   deleteChannel(org: string, id: string) {
     return this._integration.model.integration.update({
       select: {
@@ -1066,6 +1078,8 @@ export class IntegrationRepository {
       },
       data: {
         deletedAt: new Date(),
+        token: '',
+        refreshToken: null,
       },
     });
   }

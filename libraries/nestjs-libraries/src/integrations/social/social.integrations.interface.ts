@@ -272,6 +272,11 @@ export interface SocialProvider
   multiAdd?: boolean;
   pageRequiredToPost?: boolean;
   isPageId?: (internalId: string) => boolean;
+  // Cancels the access on the platform when the last channel of a login is
+  // removed. It ends the login for the whole app, so providers that use the
+  // same platform app list each other in sharesLoginWith
+  revokeAccess?(token: string): Promise<void>;
+  sharesLoginWith?: string[];
   scopes: string[];
   // Asked for at connect only when automations are on (see requestedScopes),
   // never required: a connect without them still works
