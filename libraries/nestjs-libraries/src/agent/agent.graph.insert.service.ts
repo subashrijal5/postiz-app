@@ -11,12 +11,13 @@ import {
   getOpenAIApiKey,
   getOpenAIBaseUrl,
   getOpenAIModel,
+  openAIFetch,
 } from '@gitroom/nestjs-libraries/openai/openai.config';
 
 const model = new ChatOpenAI({
   apiKey: getOpenAIApiKey(),
   model: getOpenAIModel('gpt-6.2-sol'),
-  configuration: { baseURL: getOpenAIBaseUrl() },
+  configuration: { baseURL: getOpenAIBaseUrl(), fetch: openAIFetch },
 });
 
 interface WorkflowChannelsState {

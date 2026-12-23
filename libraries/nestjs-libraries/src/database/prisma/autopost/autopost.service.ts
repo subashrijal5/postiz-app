@@ -23,6 +23,7 @@ import {
   getOpenAIApiKey,
   getOpenAIBaseUrl,
   getOpenAIModel,
+  openAIFetch,
 } from '@gitroom/nestjs-libraries/openai/openai.config';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
@@ -46,7 +47,7 @@ interface WorkflowChannelsState {
 const model = new ChatOpenAI({
   apiKey: getOpenAIApiKey(),
   model: getOpenAIModel('gpt-6.2-sol'),
-  configuration: { baseURL: getOpenAIBaseUrl() },
+  configuration: { baseURL: getOpenAIBaseUrl(), fetch: openAIFetch },
 });
 
 const generateContent = z.object({

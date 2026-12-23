@@ -12,11 +12,13 @@ import {
   getOpenAIApiKey,
   getOpenAIBaseUrl,
   getOpenAIModel,
+  openAIFetch,
 } from '@gitroom/nestjs-libraries/openai/openai.config';
 
 const openai = createOpenAI({
   apiKey: getOpenAIApiKey(),
   baseURL: getOpenAIBaseUrl(),
+  fetch: openAIFetch,
 });
 
 export const AgentState = object({

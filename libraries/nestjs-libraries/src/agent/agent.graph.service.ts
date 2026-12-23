@@ -20,6 +20,7 @@ import {
   getOpenAIApiKey,
   getOpenAIBaseUrl,
   getOpenAIModel,
+  openAIFetch,
 } from '@gitroom/nestjs-libraries/openai/openai.config';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
 
@@ -31,7 +32,7 @@ const toolNode = new ToolNode(tools);
 const model = new ChatOpenAI({
   apiKey: getOpenAIApiKey(),
   model: getOpenAIModel('gpt-6.2-sol'),
-  configuration: { baseURL: getOpenAIBaseUrl() },
+  configuration: { baseURL: getOpenAIBaseUrl(), fetch: openAIFetch },
   // gpt-6 models only call tools (the research step) through the Responses API.
   // OpenAI-compatible APIs (OPENAI_BASE_URL) mostly only offer chat completions.
   useResponsesApi: !getOpenAIBaseUrl(),

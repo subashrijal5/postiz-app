@@ -22,10 +22,15 @@ import { Request, Response } from 'express';
 import { RequestContext } from '@mastra/core/di';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
-import { getOpenAIModel } from '@gitroom/nestjs-libraries/openai/openai.config';
+import OpenAI from 'openai';
+import {
+  getOpenAIModel,
+  openAIClientOptions,
+} from '@gitroom/nestjs-libraries/openai/openai.config';
 
-// @copilotkit/runtime constructs its own OpenAI client internally when none is
-// passed, which already reads OPENAI_API_KEY / OPENAI_BASE_URL from process.env.
+// passed to @copilotkit/runtime, the client it builds itself would skip the
+// provider restriction in openAIClientOptions
+const openai = () => new OpenAI(openAIClientOptions()) as any;
 
 export type ChannelsContext = {
   integrations: string;
@@ -64,6 +69,7 @@ export class CopilotController {
       cors: copilotCors(),
       runtime: new CopilotRuntime(),
       serviceAdapter: new OpenAIAdapter({
+        openai: openai(),
         model: getOpenAIModel('gpt-6.2-sol'),
       }),
     });
@@ -110,6 +116,7 @@ export class CopilotController {
       cors: copilotCors(),
       runtime,
       serviceAdapter: new OpenAIAdapter({
+        openai: openai(),
         model: getOpenAIModel('gpt-6.2-sol'),
       }),
     });
