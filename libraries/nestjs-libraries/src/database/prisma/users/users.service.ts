@@ -193,14 +193,13 @@ export class UsersService {
     return this._usersRepository.updateTimezone(userId, body);
   }
 
-  // Asked on the hosted Postiz only (billing on), never on a self-hosted
-  // install. Every user is asked on the same schedule, whatever their posts
-  // did: review platforms don't allow asking only the customers who are happy
+  // Off while url is empty: upstream asks for reviews of Postiz itself. Set our
+  // own review page to turn it on, the email text names Postiz too. Every user
+  // is asked on the same schedule, whatever their posts did: review platforms
+  // don't allow asking only the customers who are happy
   private reviewAskSettings() {
     return {
-      url: process.env.STRIPE_PUBLISHABLE_KEY
-        ? 'https://www.trustpilot.com/evaluate/postiz.com'
-        : '',
+      url: '',
       platform: 'Trustpilot',
       firstDays: 30,
       intervalDays: 30,
