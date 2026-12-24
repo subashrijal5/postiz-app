@@ -1,5 +1,6 @@
 'use client';
 
+import { LineGuide } from '@gitroom/frontend/components/launches/line.guide.component';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import React, { FC, useCallback, useMemo } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -233,6 +234,7 @@ export const CustomVariables: FC<{
 
   return (
     <div className="rounded-[4px] relative">
+      {identifier === 'line' && <LineGuide />}
       <FormProvider {...methods}>
         <form
           className="gap-[8px] flex flex-col pt-[10px]"

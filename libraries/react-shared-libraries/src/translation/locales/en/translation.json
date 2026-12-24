@@ -1252,5 +1252,17 @@
   "yes_cancel": "Yes, cancel",
   "yes_continue": "Yes, continue",
   "your_team_members_will_be_removed": "Your team members will be removed from your organization",
-  "billing_tier_free": "Free"
+  "billing_tier_free": "Free",
+  "line_send_explanation": "This is sent as a message to all friends of your LINE account. Each friend uses 1 message from your LINE plan, and a sent message cannot be edited or taken back.",
+  "line_will_use": "Messages this will use (about)",
+  "line_left": "Messages left this month (about)",
+  "line_unknown": "Not available",
+  "line_not_enough": "You do not have enough messages left this month, so LINE will probably refuse to send this. Please upgrade your LINE plan first.",
+  "line_guide_intro": "You only do this once. You need a LINE Official Account, and you must be its admin.",
+  "line_guide_open": "Open LINE Official Account Manager",
+  "line_guide_step_1": "Choose your account, then open Settings (設定) and Messaging API.",
+  "line_guide_step_2": "Click \"Enable Messaging API\" (Messaging APIを利用する). If you already see a Channel ID, go to step 4.",
+  "line_guide_step_3": "When LINE asks for a provider, choose your own company, or create it if it is not listed. It cannot be changed later. If LINE asks for a privacy policy, paste the link from your website.",
+  "line_guide_step_4": "Copy the Channel ID and Channel secret, and paste them here.",
+  "line_guide_safety": "Keep the Channel secret private, like a password. We store it encrypted and only use it for your LINE account."
 }

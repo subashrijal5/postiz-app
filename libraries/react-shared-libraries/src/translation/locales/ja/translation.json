@@ -1252,5 +1252,17 @@
   "yes_cancel": "はい、キャンセルします",
   "yes_continue": "はい、続けます",
   "your_team_members_will_be_removed": "チームメンバーは組織から削除されます",
-  "billing_tier_free": "無料"
+  "billing_tier_free": "無料",
+  "line_send_explanation": "LINE公式アカウントの友だち全員にメッセージとして配信されます。友だち1人につき1通分を消費し、配信後の編集や取り消しはできません。",
+  "line_will_use": "今回の配信で使う通数（目安）",
+  "line_left": "今月の残り通数（目安）",
+  "line_unknown": "取得できません",
+  "line_not_enough": "今月の残り通数が足りないため、LINEで配信できない可能性が高いです。先にLINEのプランを変更してください。",
+  "line_guide_intro": "設定は最初の1回だけです。LINE公式アカウントと、その管理者権限が必要です。",
+  "line_guide_open": "LINE Official Account Managerを開く",
+  "line_guide_step_1": "アカウントを選び、「設定」から「Messaging API」を開きます。",
+  "line_guide_step_2": "「Messaging APIを利用する」をクリックします。すでにChannel IDが表示されている場合は、手順4へ進んでください。",
+  "line_guide_step_3": "プロバイダーの選択では、自社を選んでください。一覧にない場合は、自社の会社名で作成します。後から変更できません。プライバシーポリシーを求められた場合は、自社サイトのURLを入力してください。",
+  "line_guide_step_4": "Channel IDとChannel secretをコピーして、下に貼り付けます。",
+  "line_guide_safety": "Channel secretはパスワードと同じように大切に管理してください。暗号化して保存し、お客様のLINEアカウントにのみ使用します。"
 }

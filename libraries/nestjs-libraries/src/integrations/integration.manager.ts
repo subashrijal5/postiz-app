@@ -39,6 +39,7 @@ import { SkoolProvider } from '@gitroom/nestjs-libraries/integrations/social/sko
 import { WhopProvider } from '@gitroom/nestjs-libraries/integrations/social/whop.provider';
 import { MeweProvider } from '@gitroom/nestjs-libraries/integrations/social/mewe.provider';
 import { TumblrProvider } from '@gitroom/nestjs-libraries/integrations/social/tumblr.provider';
+import { LineProvider } from '@gitroom/nestjs-libraries/integrations/social/line.provider';
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new XProvider(),
@@ -76,6 +77,7 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new SkoolProvider(),
   new MeweProvider(),
   new TumblrProvider(),
+  new LineProvider(),
   // new MastodonCustomProvider(),
 ];
 
@@ -91,7 +93,7 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
  *
  * Identifiers missing from this map are always offered — they either need no
  * credentials or collect them per-channel from the user via `customFields`
- * (bluesky, devto, hashnode, lemmy, listmonk, medium, moltbook, nostr, skool,
+ * (bluesky, devto, hashnode, lemmy, line, listmonk, medium, moltbook, nostr, skool,
  * wordpress, mastodon-custom).
  *
  * Only real credentials belong here. Never add feature flags

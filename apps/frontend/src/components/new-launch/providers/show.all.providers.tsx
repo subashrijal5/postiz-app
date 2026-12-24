@@ -40,6 +40,7 @@ import SkoolProvider from '@gitroom/frontend/components/new-launch/providers/sko
 import WhopProvider from '@gitroom/frontend/components/new-launch/providers/whop/whop.provider';
 import MeweProvider from '@gitroom/frontend/components/new-launch/providers/mewe/mewe.provider';
 import TumblrProvider from '@gitroom/frontend/components/new-launch/providers/tumblr/tumblr.provider';
+import LineProvider from '@gitroom/frontend/components/new-launch/providers/line/line.provider';
 
 export const Providers = [
   {
@@ -137,6 +138,10 @@ export const Providers = [
   {
     identifier: 'wrapcast',
     component: WarpcastProvider,
+  },
+  {
+    identifier: 'line',
+    component: LineProvider,
   },
   {
     identifier: 'telegram',
