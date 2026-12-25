@@ -20,7 +20,7 @@ import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashbo
 import dayjs from 'dayjs';
 
 const TUMBLR_API_URL = 'https://api.tumblr.com/v2';
-const TUMBLR_USER_AGENT = 'publishr/1.0 (+https://postiz.com)';
+const TUMBLR_USER_AGENT = 'publishr/1.0 (+https://publishr.seiwahld.com)';
 const TUMBLR_TEXT_BLOCK_LIMIT = 4096;
 const TUMBLR_DEFAULT_VIDEO_WIDTH = 540;
 const TUMBLR_DEFAULT_VIDEO_HEIGHT = 405;
