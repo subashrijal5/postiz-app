@@ -1169,7 +1169,7 @@
   "plan": "プラン",
   "auth_method": "認証方法",
   "send_deletion_link": "アカウント削除リンクを送信",
-  "send_deletion_link_confirm": "確定すると、ユーザーのメールアドレスにアカウント削除リンクが送信されます。リンクの有効期間は30分です。",
+  "send_deletion_link_confirm": "確定すると、ユーザーのメールアドレスにアカウント削除リンクが送信されます。リンクの有効期間は24時間です。",
   "yes_send_deletion_link": "はい、削除リンクを送信する",
   "could_not_send_deletion_link": "削除リンクを送信できませんでした",
   "deletion_link_sent": "{{email}} に削除リンクを送信しました",
@@ -1177,7 +1177,6 @@
   "delete_account": "アカウントを削除",
   "deletion_link_valid_until": "この削除リンクの有効期限は {{date}} です。有効期限が切れている場合は、アプリの「設定」からご自身でアカウントを削除するか、サポートに新しい削除リンクの発行を依頼してください。",
   "deletion_link_expired": "この削除リンクは有効期限が切れているか、無効です。アプリの「設定」からご自身でアカウントを削除するか、サポートに新しい削除リンクの発行を依頼してください。",
-  "deletion_link_other_account": "この削除リンクは別のアカウントのものです。削除したいアカウントにログインしてから、もう一度リンクを開いてください。",
   "account_deleted": "アカウントが削除されました。",
   "could_not_delete_account": "アカウントを削除できませんでした",
   "go_to_dashboard": "ダッシュボードへ移動",
@@ -1264,5 +1263,12 @@
   "line_guide_step_2": "「Messaging APIを利用する」をクリックします。すでにChannel IDが表示されている場合は、手順4へ進んでください。",
   "line_guide_step_3": "プロバイダーの選択では、自社を選んでください。一覧にない場合は、自社の会社名で作成します。後から変更できません。プライバシーポリシーを求められた場合は、自社サイトのURLを入力してください。",
   "line_guide_step_4": "Channel IDとChannel secretをコピーして、下に貼り付けます。",
-  "line_guide_safety": "Channel secretはパスワードと同じように大切に管理してください。暗号化して保存し、お客様のLINEアカウントにのみ使用します。"
+  "line_guide_safety": "Channel secretはパスワードと同じように大切に管理してください。暗号化して保存し、お客様のLINEアカウントにのみ使用します。",
+  "link_preview_url": "リンクプレビューのURL（メディアを含まない投稿のみ）",
+  "deletion_link_account": "削除するアカウント：{{account}}",
+  "link_preview_cards": "リンクプレビューカード",
+  "auto_link_preview": "リンクプレビューカードの自動生成",
+  "auto_link_preview_description": "メディアが添付されていないFacebookとLinkedInの投稿には、本文の最初のリンクに対応するプレビューカードが自動で追加されます。各チャンネルの「リンクプレビューURL」設定にそのリンクが表示されます。URLを変更すると別のリンクのカードが表示され、URLを削除するとカードは表示されません。この機能は、エディター、公開API、MCPで作成された投稿に適用されます。",
+  "auto_link_preview_note": "投稿内の最初のリンクが自動で入力されます。別のリンクのカードを表示するにはURLを変更し、カードを表示しない場合はURLを削除してください。",
+  "sign_in_failed_try_again": "サインインできませんでした。有効期限が切れたか、別のブラウザで続行された可能性があります。もう一度お試しください。"
 }
