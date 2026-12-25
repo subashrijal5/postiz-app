@@ -80,8 +80,8 @@ export class UsersService {
           this._notificationService
             .sendEmail(
               account.email,
-              'Your Postiz login was changed',
-              `An administrator changed the login for your Postiz account. ` +
+              'Your publishr login was changed',
+              `An administrator changed the login for your publishr account. ` +
                 `You can now sign in using ${account.email}. ` +
                 `Your subscription and plan were not changed by this switch — ` +
                 `if you intended to cancel a subscription, please do that ` +
@@ -324,12 +324,12 @@ export class UsersService {
 
       return `
       <div style="margin-top: 32px; padding: 20px; border: 1px solid #e5e7eb; border-radius: 8px;">
-        <div style="font-size: 16px; font-weight: 600; color: #1f2937; margin-bottom: 4px;">How is Postiz working for you?</div>
+        <div style="font-size: 16px; font-weight: 600; color: #1f2937; margin-bottom: 4px;">How is publishr working for you?</div>
         <div style="font-size: 14px; color: #4b5563; margin-bottom: 16px;">We'd love an honest review on ${platform}. It takes about 2 minutes.</div>
         <a href="${this.reviewAskLink(
           userId,
           'review'
-        )}" style="display: inline-block; padding: 8px 16px; border: 1px solid #612bd3; border-radius: 6px; color: #612bd3; font-size: 14px; font-weight: 500; text-decoration: none;">Review us on ${platform}</a>
+        )}" style="display: inline-block; padding: 8px 16px; border: 1px solid #E02822; border-radius: 6px; color: #E02822; font-size: 14px; font-weight: 500; text-decoration: none;">Review us on ${platform}</a>
         <div style="margin-top: 12px; font-size: 12px;">
           <a href="${this.reviewAskLink(
             userId,

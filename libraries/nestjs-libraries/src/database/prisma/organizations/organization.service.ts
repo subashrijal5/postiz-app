@@ -168,7 +168,7 @@ export class OrganizationService {
       body.email
     );
     if (!users.length) {
-      throw new HttpException('No Postiz account found for this email', 400);
+      throw new HttpException('No publishr account found for this email', 400);
     }
 
     if (users.length > 1) {
@@ -285,6 +285,17 @@ export class OrganizationService {
 
   getShortlinkPreference(orgId: string) {
     return this._organizationRepository.getShortlinkPreference(orgId);
+  }
+
+  getAutoLinkPreview(orgId: string) {
+    return this._organizationRepository.getAutoLinkPreview(orgId);
+  }
+
+  updateAutoLinkPreview(orgId: string, autoLinkPreview: boolean) {
+    return this._organizationRepository.updateAutoLinkPreview(
+      orgId,
+      autoLinkPreview
+    );
   }
 
   updateShortlinkPreference(orgId: string, shortlink: ShortLinkPreference) {

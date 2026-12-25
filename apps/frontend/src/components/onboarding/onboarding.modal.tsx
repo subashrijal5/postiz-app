@@ -21,7 +21,8 @@ import {
   getMcpConfig,
   isChatOnlyMcpClient,
   isSelfHosted,
-  localCliSteps,
+  officialConnectorsEnabled,
+  getCliSteps,
   McpAuth,
   McpClient,
   mcpClients,
@@ -291,7 +292,6 @@ const otherAgents = mcpClients.filter(
 const apiTab = 'API' as const;
 type OnboardingTab = OnboardingAgent | typeof otherTab | typeof apiTab;
 
-const cliCommands = localCliSteps.map((step) => step.code);
 
 const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
   onBack,
@@ -311,7 +311,8 @@ const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
   const apiKey = user?.publicApi || '';
   const available = !!apiKey && !!user?.tier?.public_api;
   // the official connectors work for self-hosted installs too
-  const officialConnectors = billingEnabled || isSelfHosted;
+  const officialConnectors =
+    officialConnectorsEnabled && (billingEnabled || isSelfHosted);
 
   const { config, hint } =
     agent === apiTab
@@ -358,7 +359,7 @@ const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
         <div className="text-[13px] text-customColor18 mt-[2px]">
           {t(
             'chat_onboarding_description',
-            'No MCP or CLI settings needed. Paste this into the chat, the agent installs the Postiz CLI and asks you for your API key.'
+            'No MCP or CLI settings needed. Paste this into the chat, the agent installs the publishr CLI and asks you for your API key.'
           )}
         </div>
       </div>
@@ -542,6 +543,9 @@ const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
     </div>
   );
 
+  const cliCommands = (key: string) =>
+    getCliSteps(backendUrl, key).map((step) => step.code);
+
   const cliSection = (
     <div className="bg-newBgColorInnerInner rounded-[12px] border border-newBorder overflow-hidden flex flex-col">
       <div className="bg-newBgColorInner px-[20px] py-[14px] border-b border-newBorder">
@@ -549,17 +553,17 @@ const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
         <div className="text-[13px] text-customColor18 mt-[2px]">
           {t(
             'cli_onboarding_description',
-            'Install the Postiz CLI and the skill that teaches your agent how to use it'
+            'Install the publishr CLI and the skill that teaches your agent how to use it'
           )}
         </div>
       </div>
       <div className="p-[20px] flex flex-col gap-[8px] flex-1">
         <pre className="bg-newBgColorInner border border-newBorder rounded-[8px] p-[12px] text-[12px] whitespace-pre-wrap break-all overflow-x-auto leading-[1.5] flex-1">
-          {cliCommands.join('\n')}
+          {cliCommands(maskedApiKey).join('\n')}
         </pre>
         <div className="flex gap-[8px]">
           <CopyButton
-            text={cliCommands.join(' && ')}
+            text={cliCommands(apiKey).join(' && ')}
             label={t('copy', 'Copy')}
           />
         </div>
