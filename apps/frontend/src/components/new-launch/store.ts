@@ -151,6 +151,7 @@ const initialState = {
   comments: true,
   activateExitButton: true,
   date: newDayjs(),
+  repeater: undefined as number | undefined,
   channelDates: {} as Record<string, dayjs.Dayjs>,
   postComment: PostComment.ALL,
   tags: [] as { label: string; value: string }[],
