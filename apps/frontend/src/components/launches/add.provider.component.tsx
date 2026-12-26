@@ -21,6 +21,7 @@ import clsx from 'clsx';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import copy from 'copy-to-clipboard';
 import { capitalize } from 'lodash';
+import { saveConnectCode } from '@gitroom/frontend/components/launches/helpers/connect.code';
 const resolver = classValidatorResolver(ApiKeyDto);
 
 export const useAddProvider = (update?: () => void, invite?: boolean) => {
@@ -220,11 +221,15 @@ export const CustomVariables: FC<{
         return;
       }
       const { url } = await response.json();
+      saveConnectCode(
+        url,
+        Buffer.from(JSON.stringify(data)).toString('base64')
+      );
       modals.closeAll();
       gotoUrl(
-        `/integrations/social/${identifier}?state=${url}&code=${Buffer.from(
-          JSON.stringify(data)
-        ).toString('base64')}${onboarding ? '&onboarding=true' : ''}`
+        `/integrations/social/${identifier}?state=${url}${
+          onboarding ? '&onboarding=true' : ''
+        }`
       );
     },
     [variables, onboarding]
@@ -399,10 +404,14 @@ export const useExtensionConnect = () => {
           return;
         }
         const { url } = await response.json();
+        saveConnectCode(
+          url,
+          Buffer.from(JSON.stringify(cookieResponse.cookies)).toString('base64')
+        );
         modal.closeAll();
-        window.location.href = `/integrations/social/${identifier}?state=${url}&code=${Buffer.from(
-          JSON.stringify(cookieResponse.cookies)
-        ).toString('base64')}${params.onboarding ? '&onboarding=true' : ''}`;
+        window.location.href = `/integrations/social/${identifier}?state=${url}${
+          params.onboarding ? '&onboarding=true' : ''
+        }`;
       } catch {
         toaster.show(
           t(
@@ -563,7 +572,8 @@ export const AddProviderComponent: FC<{
               >
                 <Web3Providers
                   onComplete={(code, newState) => {
-                    window.location.href = `/integrations/social/${identifier}?code=${encodeURIComponent(code)}&state=${newState}${
+                    saveConnectCode(newState, code);
+                    window.location.href = `/integrations/social/${identifier}?state=${newState}${
                       onboarding ? '&onboarding=true' : ''
                     }`;
                   }}

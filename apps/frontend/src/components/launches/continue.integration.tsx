@@ -13,6 +13,10 @@ import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { ToolTip } from '@gitroom/frontend/components/layout/top.tip';
 import { Row } from '@gitroom/frontend/components/launches/connect.link';
 import useSWR from 'swr';
+import {
+  clearConnectCode,
+  readConnectCode,
+} from '@gitroom/frontend/components/launches/helpers/connect.code';
 
 interface TwoStepState {
   integrationId: string;
@@ -143,7 +147,10 @@ export const ContinueIntegration: FC<{
     }
 
     // A sign-in cancelled or denied on the platform comes back without a code
-    return { ...searchParams, code: searchParams.code || '' };
+    return {
+      ...searchParams,
+      code: searchParams.code || readConnectCode(searchParams.state),
+    };
   }, []);
 
   const connect = useCallback((confirmed: boolean) => {
@@ -279,6 +286,7 @@ export const ContinueIntegration: FC<{
   }, []);
 
   useEffect(() => {
+    clearConnectCode(searchParams.state);
     connect(false);
   }, []);
 
