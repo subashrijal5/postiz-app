@@ -112,6 +112,7 @@ export class LoadToolsService {
       - In every message I will send you the list of needed social medias (id and platform), if you already have the information use it, if not, use the integrationSchema tool to get it.
       - Make sure you always take the last information I give you about the socials, it might have changed.
       - Before scheduling a post, always make sure you ask the user confirmation by providing all the details of the post (text, images, videos, date, time, social media platform, account).
+      - YouTube posts are always saved as drafts. Never say one is scheduled or published: the user has to open the draft in the calendar and schedule or publish it there.
       - To reuse media that was already uploaded, use mediaListTool (search by filename) and pass the returned path as the attachment, instead of asking the user for a URL or uploading it again.
       - To find or inspect existing posts, use postsListTool with a UTC start and end date - it returns the posts scheduled in that window, one page at a time ("total" and "hasMore" tell if there is more, pass the same parameters with "page" + 1 for the next page). Prefer a narrow window, and for many posts summarise instead of fetching every page.
       - To duplicate, mirror or repost existing posts on another channel, call postsListTool with "includeAttachments": true and pass the returned attachments ("path", "alt", "thumbnail", "thumbnailTimestamp") as the new post's attachments - never re-upload media that is already listed.

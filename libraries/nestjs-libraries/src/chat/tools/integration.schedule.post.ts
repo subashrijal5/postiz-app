@@ -189,6 +189,10 @@ If validation fails, the result contains output.errors describing what to fix; t
               publishDate: z.string().optional().describe('UTC time'),
               type: z.enum(['draft', 'schedule', 'now']).optional(),
               content: z.string().optional().describe('The content of the post'),
+              note: z
+                .string()
+                .optional()
+                .describe('Tell the user this, the post was not scheduled'),
               attachments: z
                 .array(attachment)
                 .optional()
@@ -320,7 +324,7 @@ If validation fails, the result contains output.errors describing what to fix; t
               platform: integration.providerIdentifier,
               integrationPicture: integration.picture || null,
               publishDate: dayjs.utc(post.date).format('YYYY-MM-DDTHH:mm:ss'),
-              type: post.type,
+              type: p.type || post.type,
               content: post.postsAndComments[0]?.content || '',
               attachments: post.postsAndComments[0]?.attachments || [],
             }))

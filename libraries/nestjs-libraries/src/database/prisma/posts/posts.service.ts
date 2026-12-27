@@ -74,6 +74,9 @@ type PostWithConditionals = Post & {
   childrenPost: Post[];
 };
 
+export const YOUTUBE_APPROVAL =
+  'YouTube posts need your approval: open the draft in the Publishr calendar and schedule or publish it there';
+
 @Injectable()
 export class PostsService {
   private storage = UploadFactory.createStorage();
@@ -1320,6 +1323,15 @@ export class PostsService {
     return '';
   }
 
+  private async isYoutube(orgId: string, integrationId: string) {
+    // from the channel itself, the settings type is sent by the client
+    const integration = await this._integrationService.getIntegrationById(
+      orgId,
+      integrationId
+    );
+    return integration?.providerIdentifier === 'youtube';
+  }
+
   async createPost(
     orgId: string,
     body: CreatePostDto,
@@ -1404,8 +1416,15 @@ export class PostsService {
         content: removeLinks ? stripLinks(updateContent[i]) : updateContent[i],
       }));
 
+      // YouTube requires the user's approval for every publish: anything that
+      // didn't come from the dashboard is saved as a draft to approve there
+      const needsApproval =
+        creationMethod !== 'WEB' &&
+        (await this.isYoutube(orgId, post.integration.id));
+      const type = needsApproval ? 'draft' : body.type;
+
       const { posts } = await this._postRepository.createOrUpdatePost(
-        body.type,
+        type,
         orgId,
         body.type === 'now'
           ? dayjs().format('YYYY-MM-DDTHH:mm:00')
@@ -1435,7 +1454,7 @@ export class PostsService {
         posts.filter((p) => existingIds.includes(p.id))
       );
 
-      if (body.type !== 'update') {
+      if (type !== 'update') {
         this.startWorkflow(
           post.settings.__type.split('-')[0].toLowerCase(),
           posts[0].id,
@@ -1448,6 +1467,9 @@ export class PostsService {
       postList.push({
         postId: posts[0].id,
         integration: post.integration.id,
+        ...(needsApproval
+          ? { type: 'draft' as const, note: YOUTUBE_APPROVAL }
+          : {}),
       });
     }
 
@@ -1527,6 +1549,13 @@ export class PostsService {
       throw new BadRequestException(
         'The new date already passed, pass a date in the future'
       );
+    }
+
+    if (
+      root.state === 'QUEUE' &&
+      (root as any).integration?.providerIdentifier === 'youtube'
+    ) {
+      throw new BadRequestException(YOUTUBE_APPROVAL);
     }
 
     await this.changeDate(orgId, root.id, newDate.toISOString(), 'update');
@@ -1702,6 +1731,13 @@ export class PostsService {
     const getPostById = await this._postRepository.getPostById(id, orgId);
     if (!getPostById) {
       throw new BadRequestException('Post not found');
+    }
+
+    if (
+      status === 'schedule' &&
+      getPostById.integration.providerIdentifier === 'youtube'
+    ) {
+      throw new BadRequestException(YOUTUBE_APPROVAL);
     }
 
     const state: State = status === 'draft' ? 'DRAFT' : 'QUEUE';
