@@ -612,8 +612,9 @@ export class IntegrationsController {
     }
   }
 
-  @Get('/moltbook/status')
-  async moltbookStatus(@Query('apiKey') apiKey: string) {
+  // POST, so the key travels in the body and stays out of server logs
+  @Post('/moltbook/status')
+  async moltbookStatus(@Body('apiKey') apiKey: string) {
     try {
       const provider = new MoltbookProvider();
       const result = await provider.checkAgentStatus(apiKey);
