@@ -1249,5 +1249,14 @@
   "auto_link_preview": "Cartes d’aperçu automatiques des liens",
   "auto_link_preview_description": "Dans les publications Facebook et LinkedIn sans média, une carte d’aperçu s’affiche pour le premier lien du texte. Pour chaque canal, ce lien apparaît dans le paramètre « URL de l’aperçu du lien », où vous pouvez le modifier ou l’effacer pour ne pas afficher de carte. Cette fonctionnalité s’applique aux publications créées dans l’éditeur, via l’API publique ou via MCP.",
   "auto_link_preview_note": "Ce champ est renseigné automatiquement avec le premier lien de la publication. Modifiez-le pour afficher une autre carte ou effacez-le pour ne pas afficher de carte.",
-  "sign_in_failed_try_again": "Nous n'avons pas pu vous connecter. La connexion a peut-être expiré ou s'est poursuivie dans un autre navigateur. Veuillez réessayer."
+  "sign_in_failed_try_again": "Nous n'avons pas pu vous connecter. La connexion a peut-être expiré ou s'est poursuivie dans un autre navigateur. Veuillez réessayer.",
+  "tiktok_posting_to": "Publication sur le compte TikTok :",
+  "tiktok_who_can_see_post": "Qui peut voir cette publication ?",
+  "tiktok_cannot_post_now": "TikTok n’accepte pas de publications de ce compte pour le moment. Veuillez réessayer plus tard.",
+  "tiktok_video_too_long": "Cette vidéo est trop longue. Ce compte TikTok peut publier des vidéos de {{seconds}} secondes maximum.",
+  "tiktok_branded_not_private": "La visibilité du contenu de marque ne peut pas être privée.",
+  "tiktok_choose_brand_option": "Vous devez indiquer si votre contenu fait votre promotion, celle d’un tiers ou les deux.",
+  "tiktok_labeled_paid_partnership": "Votre publication portera la mention « Partenariat rémunéré ».",
+  "tiktok_labeled_promotional_content": "Votre publication portera la mention « Contenu promotionnel ».",
+  "tiktok_processing_notice": "Après la publication, TikTok peut mettre quelques minutes à traiter votre contenu et à l’afficher sur votre profil."
 }

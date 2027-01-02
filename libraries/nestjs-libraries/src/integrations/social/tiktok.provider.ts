@@ -24,6 +24,7 @@ import { createReadStream } from 'fs';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { Integration } from '@prisma/client';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
+import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 
 @Rules(
   [
@@ -54,8 +55,30 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
   }
 
   override async checkValidity(
-    items: Array<ValidityMedia[]>
+    items: Array<ValidityMedia[]>,
+    settings?: any
   ): Promise<string | true> {
+    const direct = settings?.content_posting_method !== 'UPLOAD';
+    if (
+      direct &&
+      settings?.disclose &&
+      !settings?.brand_organic_toggle &&
+      !settings?.brand_content_toggle
+    ) {
+      return 'You need to indicate if your content promotes yourself, a third party, or both';
+    }
+    if (
+      direct &&
+      settings?.brand_content_toggle &&
+      settings?.privacy_level === 'SELF_ONLY'
+    ) {
+      return 'Branded content visibility cannot be set to private';
+    }
+
+    if (direct && settings?.video_too_long) {
+      return 'This video is longer than your TikTok account allows';
+    }
+
     const [firstItems] = items ?? [];
     if ((firstItems?.length ?? 0) === 0) {
       return 'No video / images selected';
@@ -419,10 +442,11 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     };
   }
 
-  async maxVideoLength(accessToken: string) {
-    const {
-      data: { max_video_post_duration_sec },
-    } = await (
+  // What the account allows right now: TikTok requires the post settings to be
+  // built from it every time they are shown
+  @DashboardFunction()
+  async creatorInfo(accessToken: string) {
+    const { data, error } = await (
       await fetch(
         'https://open.tiktokapis.com/v2/post/publish/creator_info/query/',
         {
@@ -435,8 +459,24 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       )
     ).json();
 
+    if (error?.code === 'access_token_invalid') {
+      throw new RefreshToken('tiktok-creator-info', JSON.stringify(error), '');
+    }
+
+    if (error?.code && error.code !== 'ok') {
+      return {
+        error:
+          this.handleErrors(JSON.stringify(error))?.value || error.message,
+      };
+    }
+
     return {
-      maxDurationSeconds: max_video_post_duration_sec,
+      nickname: data.creator_nickname as string,
+      privacyLevels: data.privacy_level_options as string[],
+      commentDisabled: !!data.comment_disabled,
+      duetDisabled: !!data.duet_disabled,
+      stitchDisabled: !!data.stitch_disabled,
+      maxVideoSeconds: data.max_video_post_duration_sec as number,
     };
   }
 

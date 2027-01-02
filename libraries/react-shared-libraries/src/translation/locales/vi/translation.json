@@ -1249,5 +1249,14 @@
   "auto_link_preview": "Tự động tạo thẻ xem trước liên kết",
   "auto_link_preview_description": "Đối với bài đăng trên Facebook và LinkedIn không có tệp đa phương tiện, thẻ xem trước sẽ được tạo cho liên kết đầu tiên trong nội dung bài đăng. Trên mỗi kênh, liên kết này hiển thị trong mục cài đặt “URL xem trước liên kết”. Bạn có thể thay đổi URL hoặc xóa URL để không hiển thị thẻ. Tính năng này áp dụng cho các bài đăng được tạo trong trình soạn thảo hoặc thông qua API công khai hay MCP.",
   "auto_link_preview_note": "URL được tự động điền bằng liên kết đầu tiên trong bài đăng. Hãy thay đổi URL để hiển thị thẻ khác hoặc xóa URL để không hiển thị thẻ.",
-  "sign_in_failed_try_again": "Không thể đăng nhập. Phiên đăng nhập có thể đã hết hạn hoặc tiếp tục trong một trình duyệt khác. Vui lòng thử lại."
+  "sign_in_failed_try_again": "Không thể đăng nhập. Phiên đăng nhập có thể đã hết hạn hoặc tiếp tục trong một trình duyệt khác. Vui lòng thử lại.",
+  "tiktok_posting_to": "Đăng lên tài khoản TikTok:",
+  "tiktok_who_can_see_post": "Ai có thể xem bài đăng này?",
+  "tiktok_cannot_post_now": "Hiện TikTok không nhận bài đăng từ tài khoản này. Vui lòng thử lại sau.",
+  "tiktok_video_too_long": "Video này quá dài. Tài khoản TikTok này có thể đăng video dài tối đa {{seconds}} giây.",
+  "tiktok_branded_not_private": "Không thể đặt nội dung thương hiệu ở chế độ riêng tư.",
+  "tiktok_choose_brand_option": "Bạn cần cho biết nội dung quảng bá cho chính bạn, bên thứ ba hay cả hai.",
+  "tiktok_labeled_paid_partnership": "Bài đăng của bạn sẽ được gắn nhãn \"Quan hệ đối tác trả phí\".",
+  "tiktok_labeled_promotional_content": "Bài đăng của bạn sẽ được gắn nhãn \"Nội dung quảng cáo\".",
+  "tiktok_processing_notice": "Sau khi đăng, TikTok có thể mất vài phút để xử lý nội dung và hiển thị trên hồ sơ của bạn."
 }

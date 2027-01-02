@@ -1249,5 +1249,14 @@
   "auto_link_preview": "Tarjetas automáticas de vista previa de enlaces",
   "auto_link_preview_description": "Las publicaciones de Facebook y LinkedIn sin contenido multimedia muestran una tarjeta de vista previa del primer enlace del texto. Cada canal muestra ese enlace en el ajuste «URL de vista previa del enlace», donde puedes cambiarlo o borrarlo para que no se muestre ninguna tarjeta. Se aplica a las publicaciones creadas en el editor, mediante la API pública o mediante MCP.",
   "auto_link_preview_note": "Este campo se rellena automáticamente con el primer enlace de la publicación. Cámbialo para mostrar otra tarjeta o bórralo para que no se muestre ninguna.",
-  "sign_in_failed_try_again": "No pudimos iniciar tu sesión. Es posible que el inicio de sesión haya caducado o continuado en otro navegador. Inténtalo de nuevo."
+  "sign_in_failed_try_again": "No pudimos iniciar tu sesión. Es posible que el inicio de sesión haya caducado o continuado en otro navegador. Inténtalo de nuevo.",
+  "tiktok_posting_to": "Publicando en la cuenta de TikTok:",
+  "tiktok_who_can_see_post": "¿Quién puede ver esta publicación?",
+  "tiktok_cannot_post_now": "TikTok no acepta publicaciones de esta cuenta en este momento. Inténtalo más tarde.",
+  "tiktok_video_too_long": "Este video es demasiado largo. Esta cuenta de TikTok puede publicar videos de hasta {{seconds}} segundos.",
+  "tiktok_branded_not_private": "La visibilidad del contenido de marca no puede ser privada.",
+  "tiktok_choose_brand_option": "Debes indicar si tu contenido te promociona a ti, a un tercero o a ambos.",
+  "tiktok_labeled_paid_partnership": "Tu publicación se etiquetará como \"Colaboración pagada\".",
+  "tiktok_labeled_promotional_content": "Tu publicación se etiquetará como \"Contenido promocional\".",
+  "tiktok_processing_notice": "Después de publicar, TikTok puede tardar unos minutos en procesar tu contenido y mostrarlo en tu perfil."
 }

@@ -1249,5 +1249,14 @@
   "auto_link_preview": "링크 미리보기 카드 자동 생성",
   "auto_link_preview_description": "미디어가 없는 Facebook 및 LinkedIn 게시물에는 본문의 첫 번째 링크에 대한 미리보기 카드가 자동으로 추가됩니다. 각 채널의 ‘링크 미리보기 URL’ 설정에서 해당 링크를 확인하고 변경할 수 있습니다. 카드를 표시하지 않으려면 URL을 지우세요. 이 기능은 편집기, 공개 API 또는 MCP에서 만든 게시물에 적용됩니다.",
   "auto_link_preview_note": "게시물 본문의 첫 번째 링크가 자동으로 입력됩니다. 다른 링크의 카드를 표시하려면 URL을 변경하고, 카드를 표시하지 않으려면 URL을 지우세요.",
-  "sign_in_failed_try_again": "로그인하지 못했습니다. 로그인이 만료되었거나 다른 브라우저에서 계속되었을 수 있습니다. 다시 시도해 주세요."
+  "sign_in_failed_try_again": "로그인하지 못했습니다. 로그인이 만료되었거나 다른 브라우저에서 계속되었을 수 있습니다. 다시 시도해 주세요.",
+  "tiktok_posting_to": "게시할 TikTok 계정:",
+  "tiktok_who_can_see_post": "누가 이 게시물을 볼 수 있나요?",
+  "tiktok_cannot_post_now": "현재 TikTok에서 이 계정의 게시물을 받지 않습니다. 나중에 다시 시도해 주세요.",
+  "tiktok_video_too_long": "동영상이 너무 깁니다. 이 TikTok 계정은 최대 {{seconds}}초 길이의 동영상을 게시할 수 있습니다.",
+  "tiktok_branded_not_private": "브랜드 콘텐츠는 비공개로 설정할 수 없습니다.",
+  "tiktok_choose_brand_option": "콘텐츠가 본인, 제3자 또는 둘 다를 홍보하는지 표시해야 합니다.",
+  "tiktok_labeled_paid_partnership": "게시물에 \"유료 파트너십\" 라벨이 표시됩니다.",
+  "tiktok_labeled_promotional_content": "게시물에 \"홍보 콘텐츠\" 라벨이 표시됩니다.",
+  "tiktok_processing_notice": "게시 후 TikTok에서 콘텐츠를 처리하고 프로필에 표시하기까지 몇 분 정도 걸릴 수 있습니다."
 }

@@ -1249,5 +1249,14 @@
   "auto_link_preview": "自动生成链接预览卡片",
   "auto_link_preview_description": "未附加媒体的 Facebook 和 LinkedIn 帖子会根据正文中的第一个链接生成预览卡片。每个渠道都会在「链接预览网址」设置中显示该链接。你可以更换链接，也可以清空该设置以不显示卡片。此功能适用于通过编辑器、公共 API 和 MCP 创建的帖子。",
   "auto_link_preview_note": "默认填入帖子中的第一个链接。更换链接可显示另一张预览卡片，清空后则不显示卡片。",
-  "sign_in_failed_try_again": "无法登录。登录可能已过期，或已在其他浏览器中继续。请重试。"
+  "sign_in_failed_try_again": "无法登录。登录可能已过期，或已在其他浏览器中继续。请重试。",
+  "tiktok_posting_to": "发布到 TikTok 账号：",
+  "tiktok_who_can_see_post": "谁可以看到此帖子？",
+  "tiktok_cannot_post_now": "TikTok 目前不接受此账号发布内容，请稍后再试。",
+  "tiktok_video_too_long": "视频过长。此 TikTok 账号最多可发布 {{seconds}} 秒的视频。",
+  "tiktok_branded_not_private": "品牌内容的可见范围不能设为私密。",
+  "tiktok_choose_brand_option": "您需要说明内容是在推广您自己、第三方还是两者。",
+  "tiktok_labeled_paid_partnership": "您的帖子将被标记为“付费合作”。",
+  "tiktok_labeled_promotional_content": "您的帖子将被标记为“推广内容”。",
+  "tiktok_processing_notice": "发布后，TikTok 可能需要几分钟来处理内容并显示在您的主页上。"
 }
