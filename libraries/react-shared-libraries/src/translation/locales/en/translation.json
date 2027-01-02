@@ -1270,5 +1270,14 @@
   "auto_link_preview": "Automatic link preview cards",
   "auto_link_preview_description": "Facebook and LinkedIn posts without media get a link preview card for the first link in their text. Each channel shows the link in its Link preview URL setting, where you can change it or clear it for no card. Applies to posts created in the editor, the public API and MCP.",
   "auto_link_preview_note": "Filled automatically from the first link in the post. Change it for another card, or clear it for no card.",
-  "sign_in_failed_try_again": "We could not sign you in. The sign-in may have expired or continued in another browser. Please try again."
+  "sign_in_failed_try_again": "We could not sign you in. The sign-in may have expired or continued in another browser. Please try again.",
+  "tiktok_posting_to": "Posting to TikTok account:",
+  "tiktok_who_can_see_post": "Who can see this post?",
+  "tiktok_cannot_post_now": "TikTok does not accept posts from this account right now. Please try again later.",
+  "tiktok_video_too_long": "This video is too long. This TikTok account can post videos of up to {{seconds}} seconds.",
+  "tiktok_branded_not_private": "Branded content visibility cannot be set to private.",
+  "tiktok_choose_brand_option": "You need to indicate if your content promotes yourself, a third party, or both.",
+  "tiktok_labeled_paid_partnership": "Your post will be labeled \"Paid partnership\".",
+  "tiktok_labeled_promotional_content": "Your post will be labeled \"Promotional content\".",
+  "tiktok_processing_notice": "After posting, it may take a few minutes for TikTok to process your content and show it on your profile."
 }

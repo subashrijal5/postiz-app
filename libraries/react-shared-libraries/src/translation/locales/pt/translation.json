@@ -1249,5 +1249,14 @@
   "auto_link_preview": "Cartões automáticos de prévia de links",
   "auto_link_preview_description": "Publicações sem mídia no Facebook e no LinkedIn recebem um cartão de prévia para o primeiro link no texto. Cada canal exibe esse link na configuração «URL da prévia do link», onde você pode alterá-lo ou apagar o conteúdo do campo para não exibir nenhum cartão. Isso se aplica a publicações criadas no editor, pela API pública ou pelo MCP.",
   "auto_link_preview_note": "O campo é preenchido automaticamente com o primeiro link da publicação. Altere o link para exibir outro cartão ou apague o conteúdo do campo para não exibir nenhum cartão.",
-  "sign_in_failed_try_again": "Não foi possível iniciar sua sessão. O login pode ter expirado ou continuado em outro navegador. Tente novamente."
+  "sign_in_failed_try_again": "Não foi possível iniciar sua sessão. O login pode ter expirado ou continuado em outro navegador. Tente novamente.",
+  "tiktok_posting_to": "Publicando na conta do TikTok:",
+  "tiktok_who_can_see_post": "Quem pode ver esta publicação?",
+  "tiktok_cannot_post_now": "O TikTok não está aceitando publicações desta conta no momento. Tente novamente mais tarde.",
+  "tiktok_video_too_long": "Este vídeo é muito longo. Esta conta do TikTok pode publicar vídeos de até {{seconds}} segundos.",
+  "tiktok_branded_not_private": "A visibilidade do conteúdo de marca não pode ser privada.",
+  "tiktok_choose_brand_option": "Você precisa indicar se o conteúdo promove você, terceiros ou ambos.",
+  "tiktok_labeled_paid_partnership": "Sua publicação será rotulada como \"Parceria paga\".",
+  "tiktok_labeled_promotional_content": "Sua publicação será rotulada como \"Conteúdo promocional\".",
+  "tiktok_processing_notice": "Após a publicação, o TikTok pode levar alguns minutos para processar o conteúdo e mostrá-lo no seu perfil."
 }

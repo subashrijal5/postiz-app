@@ -1249,5 +1249,14 @@
   "auto_link_preview": "Automatische Linkvorschaukarten",
   "auto_link_preview_description": "Bei Facebook- und LinkedIn-Beiträgen ohne Medien wird für den ersten Link im Beitragstext eine Linkvorschaukarte erstellt. In jedem Kanal wird der Link in der Einstellung „URL für die Linkvorschau“ angezeigt. Dort kannst du ihn ändern oder entfernen, wenn keine Karte angezeigt werden soll. Dies gilt für Beiträge, die im Editor, über die öffentliche API oder über MCP erstellt werden.",
   "auto_link_preview_note": "Die URL wird automatisch aus dem ersten Link im Beitrag übernommen. Ändere sie, um eine andere Vorschaukarte anzuzeigen, oder lösche sie, wenn keine Karte angezeigt werden soll.",
-  "sign_in_failed_try_again": "Die Anmeldung ist fehlgeschlagen. Möglicherweise ist sie abgelaufen oder wurde in einem anderen Browser fortgesetzt. Bitte versuchen Sie es erneut."
+  "sign_in_failed_try_again": "Die Anmeldung ist fehlgeschlagen. Möglicherweise ist sie abgelaufen oder wurde in einem anderen Browser fortgesetzt. Bitte versuchen Sie es erneut.",
+  "tiktok_posting_to": "Veröffentlichung auf dem TikTok-Konto:",
+  "tiktok_who_can_see_post": "Wer kann diesen Beitrag sehen?",
+  "tiktok_cannot_post_now": "TikTok nimmt derzeit keine Beiträge von diesem Konto an. Bitte versuche es später erneut.",
+  "tiktok_video_too_long": "Dieses Video ist zu lang. Dieses TikTok-Konto kann Videos mit bis zu {{seconds}} Sekunden veröffentlichen.",
+  "tiktok_branded_not_private": "Die Sichtbarkeit von Markeninhalten kann nicht auf privat gestellt werden.",
+  "tiktok_choose_brand_option": "Du musst angeben, ob dein Inhalt für dich selbst, für Dritte oder für beide wirbt.",
+  "tiktok_labeled_paid_partnership": "Dein Beitrag wird als „Bezahlte Partnerschaft“ gekennzeichnet.",
+  "tiktok_labeled_promotional_content": "Dein Beitrag wird als „Werbeinhalt“ gekennzeichnet.",
+  "tiktok_processing_notice": "Nach dem Veröffentlichen kann es einige Minuten dauern, bis TikTok deinen Inhalt verarbeitet hat und er in deinem Profil erscheint."
 }
